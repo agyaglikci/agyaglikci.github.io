@@ -67,6 +67,17 @@ summary{cursor:pointer;font-weight:600}
 .lbl{background:var(--ink);color:var(--panel);border-radius:11px;font:600 11px/20px system-ui;text-align:center;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.35)}
 .hzicon{font-size:15px;line-height:16px;text-align:center;filter:drop-shadow(0 1px 1px rgba(0,0,0,.5))}
 .small{font-size:11.5px}
+/* Leaflet draws popups, tooltips and the layer switcher white-on-dark-text no matter the theme;
+   make them follow the page so the buttons and selects inside stay readable in dark mode */
+.leaflet-popup-content-wrapper,.leaflet-popup-tip,.leaflet-tooltip,.leaflet-control-layers{background:var(--panel);color:var(--ink)}
+.leaflet-tooltip{border-color:var(--line)}
+.leaflet-tooltip-top:before{border-top-color:var(--panel)}.leaflet-tooltip-bottom:before{border-bottom-color:var(--panel)}
+.leaflet-tooltip-left:before{border-left-color:var(--panel)}.leaflet-tooltip-right:before{border-right-color:var(--panel)}
+.leaflet-container a.leaflet-popup-close-button{color:var(--mute)}
+.leaflet-bar a{background:var(--panel);color:var(--ink);border-bottom-color:var(--line)}
+.leaflet-control-attribution{background:var(--panel)!important;color:var(--mute)}
+.leaflet-control-attribution a{color:var(--acc)}
+.pop select,.pop button{min-height:32px}
 </style>
 </head>
 <body>

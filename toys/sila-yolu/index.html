@@ -137,6 +137,14 @@ summary{cursor:pointer;font-weight:600}
     </div>
     <div class="small mute" style="margin-top:6px">Fatigue rates match the Sıla Yolu planner's fatigue model. "Night" driving means the sun is more than 6° below the horizon at the car's position, not a clock time. The kid's schedule stays on home time.</div>
   </details>
+
+  <details id="dData">
+    <summary>Data sources</summary>
+    <div class="small mute" style="margin-top:6px" id="dsInfo">Charger data is loading…</div>
+    <div class="small mute" style="margin-top:6px">Roads: OSRM on OpenStreetMap data (ODbL). Place names: Nominatim. Elevation and forecast: Open-Meteo.
+      Border posts: OpenStreetMap via Overpass, when it answers. Fast chargers are within 1.5 km of the road and checked against the route,
+      but the data can be months old, so check a charger's status before you rely on it.</div>
+  </details>
 </aside>
 <div id="map"></div>
 </div>
@@ -314,12 +322,13 @@ function hazards(i,C){
     var before=fast.filter(function(c){return c.k<resK-3;}),last=before[before.length-1];
     add('high','Battery drops below '+C.res+'% at km '+Math.round(resK)+' of '+Math.round(leg.km)+
       (minSoc<0?' and runs out before '+esc(B.name)+'.':'.')+
-      (leg.chargers?(last?' Last fast charger on OSM before then: '+esc(last.name)+' (km '+Math.round(last.k)+').':' No fast charger is mapped on OSM before then.'):(leg.chargersErr?' (The charger search failed, so retry it.)':' (Charger search still running.)')),resK);
+      (leg.chargers?(last?' Last fast charger before then: '+esc(last.name)+' (km '+Math.round(last.k)+(last.kw?', '+last.kw+' kW':'')+').':' The charger data has no fast charger before then.'):(leg.chargersErr?' (The charger search failed, so retry it.)':' (Charger search still running.)')),resK);
   }else if(S.arr.soc<C.res+8)add('med','Arrives with only '+pct(S.arr.soc)+' battery. A detour or queue eats the margin.',leg.km);
   if((B.type==='charge'||(B.type==='hotel'&&B.chargeTo>0))&&leg.chargers){
     var near=null;(leg.chargers||[]).forEach(function(c){var d=hav(c.lat,c.lon,B.lat,B.lon);if(d<0.8&&(!near||d<near.d))near={c:c,d:d};});
-    if(!near)add('high','No charger is mapped on OSM within 800 m of this stop. Move it onto a real station.',leg.km);
-    else if(near.c.dc!==true&&B.type==='charge')add('med','The charger here ('+esc(near.c.name)+') isn\'t tagged as fast DC on OSM. Check PlugShare first.',leg.km);}
+    if(!near)add('high','No fast charger is listed within 800 m of this stop. Tap a green charger dot on the map to put the stop on a real station.',leg.km);
+    else if(near.c.dc!==true&&B.type==='charge')add('med','The charger here ('+esc(near.c.name)+') isn\'t tagged as fast DC. Check PlugShare first.',leg.km);
+    else if(B.type==='charge'&&near.c.kw&&near.c.kw<100)add('info','The charger here ('+esc(near.c.name)+') tops out at '+near.c.kw+' kW. Charging takes longer than your '+cfg().kw+' kW setting assumes.',leg.km);}
   // crew
   var fk=null,ak=null,both=false;
   sm.forEach(function(x){if(fk===null&&x.dm<C.floor){fk=x;both=x.pm<C.floor;}if(ak===null&&x.dm<C.abort)ak=x;});
@@ -463,25 +472,66 @@ function isDC(t){
 /* Bounding boxes along the road are cheap for Overpass (an "around" on a long polyline is not);
    whatever lands in a box but more than 1.5 km from the road is dropped here. */
 function nearestD(leg,lat,lon){var k=nearestK(leg,lat,lon),p=leg.pts[k];return {k:k,d:hav(p[0],p[1],lat,lon)};}
-function corridor(leg){
+/* ---- chargers: a static file built from Open Charge Map (tools/build_chargers.py) ----
+   Loaded once, indexed in 0.25° cells, and matched to each leg locally: no server has to be
+   up for chargers to appear. Live Overpass is only the fallback when the file can't load. */
+var DS=null,DSP=null,GRID={};
+function cellKey(la,lo){return Math.floor(la*4)+':'+Math.floor(lo*4);}
+function loadDS(){
+  if(!DSP)DSP=fetch('chargers-eu.json').then(function(r){if(!r.ok)throw new Error('charger file HTTP '+r.status);return r.json();})
+    .then(function(j){GRID={};j.chargers.forEach(function(c){var k=cellKey(c[0],c[1]);(GRID[k]=GRID[k]||[]).push(c);});DS=j;
+      var el=$('dsInfo');if(el)el.innerHTML=dsInfo();return j;})
+    .catch(function(e){DSP=null;throw e;});
+  return DSP;}
+function attachChargers(leg){
+  var seen={},cand=[];
+  for(var k=0;k<leg.pts.length;k+=2){var p=leg.pts[k],a=Math.floor(p[0]*4),b=Math.floor(p[1]*4);
+    for(var x=-1;x<=1;x++)for(var y=-1;y<=1;y++){var key=(a+x)+':'+(b+y);if(seen[key])continue;seen[key]=1;
+      (GRID[key]||[]).forEach(function(c){cand.push(c);});}}
+  var out=[];
+  cand.forEach(function(c){var nd=nearestD(leg,c[0],c[1]);if(nd.d>1.5)return;
+    // the same services area often appears once per operator: fold anything within 120 m together
+    var dup=null;for(var i=0;i<out.length;i++)if(hav(out[i].lat,out[i].lon,c[0],c[1])<0.12){dup=out[i];break;}
+    if(dup){if(c[4]>dup.kw){dup.kw=c[4];dup.name=c[2]||dup.name;}if(c[3]&&dup.ops.indexOf(c[3])<0)dup.ops.push(c[3]);dup.n+=c[5];return;}
+    out.push({lat:c[0],lon:c[1],k:nd.k,dc:true,name:c[2]||c[3]||'fast charger',ops:c[3]?[c[3]]:[],kw:c[4],n:c[5]});});
+  out.forEach(function(c){c.op=c.ops.join(' / ');c.pw=c.kw?c.kw+' kW':'';});
+  out.sort(function(a,b){return a.k-b.k;});
+  leg.chargers=out;leg.chargersErr=null;leg.chargerSrc='ocm';}
+function legBoxes(leg){
   var n=Math.max(2,Math.ceil(leg.km/45)),boxes=[];
   for(var i=0;i<n;i++){var a=Math.floor(i*leg.pts.length/n),z=Math.min(leg.pts.length,Math.floor((i+1)*leg.pts.length/n)+1),
       la0=90,la1=-90,lo0=180,lo1=-180;
     for(var k=a;k<z;k++){var p=leg.pts[k];la0=Math.min(la0,p[0]);la1=Math.max(la1,p[0]);lo0=Math.min(lo0,p[1]);lo1=Math.max(lo1,p[1]);}
     var dla=0.015,dlo=0.015/Math.max(0.3,Math.cos((la0+la1)/2*Math.PI/180));
     boxes.push([la0-dla,lo0-dlo,la1+dla,lo1+dlo].map(function(x){return x.toFixed(4);}).join(','));}
-  var q='[out:json][timeout:40];('+boxes.map(function(b){return 'nwr["amenity"="charging_station"]('+b+');node["barrier"="border_control"]('+b+');';}).join('')+');out center tags;';
-  leg.chargersErr=null;
-  return overpass(q).then(function(j){
-    var ch=[],bo=[];
+  return boxes;}
+function chargersOverpass(leg){ // fallback only
+  var q='[out:json][timeout:40];('+legBoxes(leg).map(function(b){return 'nwr["amenity"="charging_station"]('+b+');';}).join('')+');out center tags;';
+  return overpass(q).then(function(j){var ch=[];
     (j.elements||[]).forEach(function(el){var lat=el.lat!=null?el.lat:(el.center&&el.center.lat),lon=el.lon!=null?el.lon:(el.center&&el.center.lon);
-      if(lat==null)return;var t=el.tags||{};if(nearestD(leg,lat,lon).d>1.5)return;
-      if(t.barrier==='border_control'){if(bo.some(function(b){return hav(b.lat,b.lon,lat,lon)<3;}))return;
-        bo.push({lat:lat,lon:lon,name:t.name||t['name:en']||'border control',k:nearestK(leg,lat,lon)});return;}
-      var dc=isDC(t),pw=t['charging_station:output']||t.maxpower||'';
-      ch.push({lat:lat,lon:lon,k:nearestK(leg,lat,lon),dc:dc,name:t.name||t.operator||t.brand||'charger',op:t.operator||t.brand||'',pw:pw});});
-    ch.sort(function(a,b){return a.k-b.k;});bo.sort(function(a,b){return a.k-b.k;});
-    leg.chargers=ch;leg.borders=bo;}).catch(function(e){leg.chargersErr=e.message||'no answer';});}
+      if(lat==null)return;var t=el.tags||{},nd=nearestD(leg,lat,lon);if(nd.d>1.5)return;
+      var pw=t['charging_station:output']||t.maxpower||'';
+      ch.push({lat:lat,lon:lon,k:nd.k,dc:isDC(t),name:t.name||t.operator||t.brand||'charger',op:t.operator||t.brand||'',pw:pw,kw:parseFloat(pw)||0,n:1});});
+    ch.sort(function(a,b){return a.k-b.k;});leg.chargers=ch;leg.chargersErr=null;leg.chargerSrc='osm';})
+    .catch(function(e){leg.chargersErr=e.message||'no answer';});}
+function corridor(leg){
+  leg.chargersErr=null;
+  return loadDS().then(function(){attachChargers(leg);},function(){return chargersOverpass(leg);});}
+/* Border posts are a nice-to-have (the country check already flags a crossing), so this gets one
+   quick attempt and never holds anything else up. */
+function borders(leg){
+  var q='[out:json][timeout:15];('+legBoxes(leg).map(function(b){return 'node["barrier"="border_control"]('+b+');';}).join('')+');out;';
+  var ac=new AbortController(),tm=setTimeout(function(){ac.abort();},15000);
+  return fetch(OVERPASS[0],{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q),signal:ac.signal})
+    .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json();}).then(function(j){clearTimeout(tm);var bo=[];
+      (j.elements||[]).forEach(function(el){if(el.lat==null)return;var nd=nearestD(leg,el.lat,el.lon);if(nd.d>1.5)return;
+        if(bo.some(function(b){return hav(b.lat,b.lon,el.lat,el.lon)<3;}))return;var t=el.tags||{};
+        bo.push({lat:el.lat,lon:el.lon,name:t.name||t['name:en']||'border control',k:nd.k});});
+      bo.sort(function(a,b){return a.k-b.k;});leg.borders=bo;})
+    .catch(function(){clearTimeout(tm);});}
+function dsInfo(){if(!DS)return 'Charger data is loading…';
+  return 'Fast chargers: '+DS.chargers.length.toLocaleString()+' public DC sites from the '+esc(DS.source)+', built '+esc(DS.generated)+
+    '. Licences: '+DS.attribution.map(esc).join('; ')+'.';}
 function elevation(leg){
   var n=clamp(Math.round(leg.km/5),10,100),ks=[];for(var i=0;i<n;i++)ks.push(Math.round(i*(leg.pts.length-1)/(n-1)));
   var la=ks.map(function(k){return leg.pts[k][0].toFixed(4);}).join(','),lo=ks.map(function(k){return leg.pts[k][1].toFixed(4);}).join(',');
@@ -504,22 +554,24 @@ function weather(leg){
 /* ---------------- fetching a leg: only the new one, never the whole trip ---------------- */
 function ensureLegs(){for(var i=0;i<T.stops.length-1;i++){var a=T.stops[i],b=T.stops[i+1],k=lk(a,b),l=CACHE[k];
   if(!l)fetchLeg(k,a,b);
-  else if(l.status==='ok'&&!l.chargers&&!l._busy){ // restored leg whose charger search never finished
-    l._busy=1;(function(l){Promise.all([corridor(l),l.elev?null:elevation(l)]).then(function(){l._busy=0;recompute();render();save();});})(l);}}}
+  else if(l.status==='ok'&&!l.chargers&&!l._busy){ // restored leg: chargers are derived, never saved
+    l._busy=1;(function(l){Promise.all([corridor(l),l.elev?null:elevation(l)]).then(function(){l._busy=0;recompute();render();save();});
+      if(!l.borders)borders(l).then(function(){recompute();render();});})(l);}}}
 function fetchLeg(key,a,b){
   var leg={key:key,status:'loading',agent:null};CACHE[key]=leg;render();
   osrm(a,b).then(function(r){leg.km=r.km;leg.osrmH=r.h;leg.pts=r.pts;leg.status='ok';
     recompute();render();leg._busy=1;
-    return Promise.all([corridor(leg),elevation(leg)]).then(function(){recompute();return weather(leg);});
-  }).then(function(){if(leg.status!=='ok')return;leg._busy=0;recompute();render();save();
+    borders(leg).then(function(){recompute();render();save();});   // in the background
+    return Promise.all([corridor(leg),elevation(leg)]).then(function(){leg._busy=0;recompute();render();return weather(leg);});
+  }).then(function(){if(leg.status!=='ok')return;recompute();render();save();
     if($('aAuto').checked)brief(key);})
-  .catch(function(e){leg.status='err';leg.err=e.message||'routing failed';render();});}
+  .catch(function(e){leg._busy=0;leg.status='err';leg.err=e.message||'routing failed';render();});}
 
 /* ---------------- the hazard agent ---------------- */
 function sys(){return 'You are the hazard officer for ONE leg of a family road trip in an electric car (VW ID.7), driven by two adults, '+
  NAME.G+' and '+NAME.B+', with their small child '+KID+'. You receive the fact sheet the trip engine computed for this leg. The engine has '+
  'already done all the arithmetic: do not recompute numbers, and never invent places, chargers, border posts, distances or '+
- 'coordinates. Only name places that appear in the JSON. The family\'s rules: the driver hands over when their mind battery '+
+ 'coordinates. Only name places that appear in the JSON, and prefer chargers with a higher max_kw. The family\'s rules: the driver hands over when their mind battery '+
  'reaches 40%; if both adults are below 35%, they stop at a hotel; '+NAME.B+' settles '+KID+' whenever the child falls asleep, so '+NAME.B+' should not '+
  'be at the wheel then; night stints stay at or under about 2.5 h.\n'+
  'Write the briefing as at most 5 lines starting with "- ", most serious first. Each line says what the hazard is, where or when '+
@@ -549,8 +601,8 @@ function facts(key){
       driver_below_35_at:ak?{km:Math.round(ak.k),time:fmt(ak.t)}:null},
     alper:{asleep_at_depart:kidAsleep(S.dep.t,C),asleep_at_arrive:kidAsleep(S.arr.t,C),falls_asleep_at_km:fa?Math.round(fa.k):null,
       longest_awake_in_seat_min:Math.round(Math.max.apply(null,sm.map(function(s){return s.seat;}))*60),seat_limit_min:Math.round(C.seat*60)},
-    charger_search:leg.chargers?'done (OpenStreetMap, within 1.5 km of the road)':(leg.chargersErr?'FAILED, charger list unknown':'still running, charger list unknown'),
-    fast_chargers_on_route_osm:fast.map(function(c){return {name:c.name,km:c.k,power:c.pw||'unknown'};}),
+    charger_search:leg.chargers?'done ('+(leg.chargerSrc==='ocm'?'Open Charge Map data':'OpenStreetMap')+', within 1.5 km of the road)':(leg.chargersErr?'FAILED, charger list unknown':'still running, charger list unknown'),
+    fast_chargers_on_route:fast.map(function(c){return {name:c.name,operator:c.op||undefined,km:c.k,max_kw:c.kw||'unknown'};}),
     other_chargers_power_unknown:(leg.chargers||[]).filter(function(c){return c.dc!==true;}).length,
     charger_within_800m_of_destination:dest?{name:dest.name,fast_dc:dest.dc}:null,
     weather:leg.wx&&leg.wx.pts?leg.wx.pts.map(function(w){return {km:Math.round(w.k),temp_c:w.temp,snow_cm_h:w.snow,precip_mm_h:w.prec};}):(leg.wx&&leg.wx.none)||'unknown',
@@ -594,25 +646,29 @@ base.OpenStreetMap.addTo(map);
 // opened straight from disk, OSM's tile servers may refuse (no referrer): fall back once to Esri
 var tileErr=0;base.OpenStreetMap.on('tileerror',function(){if(++tileErr===4&&map.hasLayer(base.OpenStreetMap)){
   map.removeLayer(base.OpenStreetMap);base['Esri streets'].addTo(map);}});
-var LR=L.layerGroup().addTo(map),LS=L.layerGroup().addTo(map),LC=L.layerGroup(),LH=L.layerGroup().addTo(map);
-L.control.layers(base,{'Route':LR,'Stops':LS,'Chargers on the route':LC,'Hazards':LH}).addTo(map);
+var LR=L.layerGroup().addTo(map),LS=L.layerGroup().addTo(map),LC=L.layerGroup().addTo(map),LH=L.layerGroup().addTo(map);
+L.control.layers(base,{'Route':LR,'Stops':LS,'Fast chargers on the route':LC,'Hazards':LH}).addTo(map);
+map.attributionControl.addAttribution('Chargers: <a href="https://openchargemap.org" target="_blank" rel="noopener">Open Charge Map</a> &amp; providers (CC BY 4.0 / CC0)');
 var COL={G:{d:'#2f6fb3',n:'#5b3fa0'},B:{d:'#d9822b',n:'#c0392b'}};
 
-map.on('click',function(e){
-  var lat=e.latlng.lat,lon=e.latlng.lng,div=document.createElement('div');div.className='pop';
-  if(!T.stops.length){div.innerHTML='<b>Start here?</b><div class="row"><button class="pri" data-a="start">Set as start</button></div>';}
+map.on('click',function(e){openAdd(e.latlng,null);});
+/* the add-stop popup; `ch` is set when it was opened from a charger dot, so the stop lands on it */
+function openAdd(latlng,ch){
+  var lat=latlng.lat,lon=latlng.lng,div=document.createElement('div');div.className='pop';
+  var head=ch?'<b>'+esc(ch.name)+'</b><br><span class="mute">'+esc([ch.op,ch.kw?ch.kw+' kW':'',ch.n?ch.n+' DC point'+(ch.n>1?'s':''):''].filter(Boolean).join(' · '))+'</span>':'';
+  if(!T.stops.length){div.innerHTML=(head?head+'<br>':'')+'<b>Start here?</b><div class="row"><button class="pri" data-a="start">Set as start</button></div>';}
   else{var n=T.stops.length+1;
-    div.innerHTML='<b>Stop '+n+'</b> <span class="mute">'+lat.toFixed(3)+', '+lon.toFixed(3)+'</span>'+
+    div.innerHTML=(head||'<b>Stop '+n+'</b> <span class="mute">'+lat.toFixed(3)+', '+lon.toFixed(3)+'</span>')+
     '<div class="row"><select data-k="type"><option value="charge">⚡ charge</option><option value="break">☕ break / meal</option>'+
     '<option value="via">→ pass through</option><option value="border">🛂 border</option><option value="hotel">🏨 hotel</option></select>'+
     '<button class="pri" data-a="add">Add as next stop</button></div>'+
     '<div class="row"><button data-a="range">◎ How far from here?</button></div>'+
     '<div class="small mute" style="margin-top:4px">Range shows how far you could still go if you drove here next.</div>';}
   div.addEventListener('click',function(ev){var a=ev.target.getAttribute('data-a');if(!a)return;
-    if(a==='start'){addStop(lat,lon,'start');map.closePopup();}
-    if(a==='add'){addStop(lat,lon,div.querySelector('[data-k=type]').value);map.closePopup();}
+    if(a==='start'){addStop(lat,lon,'start',ch&&ch.name);map.closePopup();}
+    if(a==='add'){addStop(lat,lon,div.querySelector('[data-k=type]').value,ch&&ch.name);map.closePopup();}
     if(a==='range'){map.closePopup();rangeVia(lat,lon);}});
-  L.popup().setLatLng(e.latlng).setContent(div).openOn(map);});
+  L.popup().setLatLng(latlng).setContent(div).openOn(map);}
 
 function rangeVia(lat,lon){
   var last=T.stops[T.stops.length-1];if(!last||!last._dep){return;}
@@ -622,10 +678,10 @@ function rangeVia(lat,lon){
     drawRange(lat,lon,d.end,'here, if you drive here next ('+Math.round(r.km)+' km, arrive '+fmt(d.end.t)+')',r.km/leg.durH);})
   .catch(function(){alert('Could not route to that point.');});}
 
-function addStop(lat,lon,type){
-  var C=cfg(),s={id:SEQ++,lat:lat,lon:lon,name:type==='start'?'Start':'Stop '+(T.stops.length+1),cc:'',type:type,
+function addStop(lat,lon,type,name){
+  var C=cfg(),s={id:SEQ++,lat:lat,lon:lon,name:name||(type==='start'?'Start':'Stop '+(T.stops.length+1)),cc:'',type:type,
     dur:null,chargeTo:type==='charge'?C.chTo:0,drv:'auto'};
-  T.stops.push(s);reverse(lat,lon).then(function(g){if(g.name)s.name=g.name;s.cc=g.cc;recompute();render();save();})
+  T.stops.push(s);reverse(lat,lon).then(function(g){if(g.name&&!name)s.name=g.name;s.cc=g.cc;recompute();render();save();})
     .catch(function(){});
   ensureLegs();recompute();render();save();}
 
@@ -637,13 +693,17 @@ function drawMap(){
     m.on('click',function(){var st=s._dep||s._arr;if(!st)return;
       var nx=legOf(i),v=nx&&nx.durH?nx.km/nx.durH:90;drawRange(s.lat,s.lon,st,s.name+(s._dep?' (leaving)':''),v);});});
   for(var i=0;i<T.stops.length-1;i++){var leg=legOf(i);if(!leg||leg.status!=='ok')continue;
+    // chargers first, so they show even while this leg's simulation is waiting on an earlier one
+    (leg.chargers||[]).forEach(function(ch){
+      var big=ch.kw>=150,mid=ch.kw>=50,col=ch.dc!==true?'#8a9399':big?'#0b6b45':'#1f9d6a';
+      L.circleMarker([ch.lat,ch.lon],{radius:ch.dc!==true?4:big?7:mid?6:5,color:'#fff',weight:1.5,fillColor:col,fillOpacity:.95,bubblingMouseEvents:false})
+        .bindTooltip(esc(ch.name)+(ch.op?' · '+esc(ch.op):'')+(ch.kw?' · '+ch.kw+' kW':ch.dc===true?' · fast DC':' · power unknown'))
+        .on('click',function(e){L.DomEvent.stop(e);openAdd(L.latLng(ch.lat,ch.lon),ch);}).addTo(LC);});
     var S=leg._sim,sm=S?S.samples:[],c=COL[S?S.drv:'G'],k0=0;
     if(!sm.length){L.polyline(leg.pts,{color:'#888',weight:4}).addTo(LR);continue;}
     var cur=sm[0].dark;
     for(var j=1;j<=sm.length;j++){if(j===sm.length||sm[j].dark!==cur){var k1=Math.round(sm[j-1].k);
         L.polyline(leg.pts.slice(k0,k1+1),{color:cur?c.n:c.d,weight:5,opacity:.9}).addTo(LR);k0=k1;if(j<sm.length)cur=sm[j].dark;}}
-    (leg.chargers||[]).forEach(function(ch){L.circleMarker([ch.lat,ch.lon],{radius:ch.dc===true?4:3,color:ch.dc===true?'#1f9d6a':'#8a9399',
-      weight:1,fillOpacity:.8}).bindTooltip(esc(ch.name)+(ch.pw?' · '+esc(ch.pw):'')+(ch.dc===true?' · fast DC':' · power unknown')).addTo(LC);});
     (leg._hz||[]).forEach(function(h){if(h.k==null||h.sev==='info')return;var p=posAt(leg,h.k);if(!p)return;
       L.marker(p,{icon:L.divIcon({className:'hzicon',html:h.sev==='high'?'⛔':'⚠️',iconSize:[16,16]})})
         .bindTooltip(h.text.replace(/<[^>]+>/g,'')).addTo(LH);});}}
@@ -749,19 +809,21 @@ $('aKey').addEventListener('change',save);$('aRem').addEventListener('change',sa
 /* ---------------- persistence ---------------- */
 function snapshot(){var set={};SET.forEach(function(id){set[id]=$(id).value;});set.aAuto=$('aAuto').checked;
   var legs={};Object.keys(CACHE).forEach(function(k){var l=CACHE[k];if(l.status!=='ok')return;
-    legs[k]={key:k,status:'ok',km:l.km,osrmH:l.osrmH,pts:l.pts.map(function(p){return [+p[0].toFixed(4),+p[1].toFixed(4)];}),chargers:l.chargers,borders:l.borders,
+    legs[k]={key:k,status:'ok',km:l.km,osrmH:l.osrmH,pts:l.pts.map(function(p){return [+p[0].toFixed(4),+p[1].toFixed(4)];}),borders:l.borders,
       elev:l.elev,wx:l.wx,agent:l.agent&&l.agent.state==='done'?{state:'done',text:l.agent.text,sig:l.agent.sig,model:l.agent.model}:null};});
   return {v:1,settings:set,stops:T.stops.map(function(s){return {id:s.id,lat:s.lat,lon:s.lon,name:s.name,cc:s.cc,type:s.type,dur:s.dur,chargeTo:s.chargeTo,drv:s.drv};}),legs:legs};}
 function restore(j){if(!j||!j.stops)throw new Error('bad');
   Object.keys(j.settings||{}).forEach(function(id){if(!$(id))return;if(id==='aAuto')$(id).checked=!!j.settings[id];else $(id).value=j.settings[id];});
   T.stops=j.stops;SEQ=1+T.stops.reduce(function(a,s){return Math.max(a,s.id||0);},0);CACHE={};
-  Object.keys(j.legs||{}).forEach(function(k){CACHE[k]=j.legs[k];});}
+  Object.keys(j.legs||{}).forEach(function(k){var l=j.legs[k];delete l.chargers;delete l.chargersErr;delete l._busy;CACHE[k]=l;});}
 function save(){try{var s=snapshot();localStorage.setItem(STORE,JSON.stringify(s));
   if($('aRem').checked)localStorage.setItem(STORE+'.key',$('aKey').value);else localStorage.removeItem(STORE+'.key');}catch(e){}}
 function load(){try{var k=localStorage.getItem(STORE+'.key');if(k){$('aKey').value=k;$('aRem').checked=true;}
   var j=JSON.parse(localStorage.getItem(STORE)||'null');if(j){restore(j);return true;}}catch(e){}return false;}
 
 /* ---------------- boot ---------------- */
+loadDS().then(function(){Object.keys(CACHE).forEach(function(k){var l=CACHE[k];if(l.status==='ok'&&!l.chargers&&!l._busy)attachChargers(l);});
+  recompute();render();}).catch(function(){var el=$('dsInfo');if(el)el.textContent='The charger file could not be loaded, so chargers come from live OpenStreetMap (Overpass) when it answers.';});
 if(load()){recompute();render();ensureLegs();
   var b=T.stops.map(function(s){return [s.lat,s.lon];});if(b.length>1)map.fitBounds(b,{padding:[30,30]});else if(b.length)map.setView(b[0],8);}
 else{var tm=new Date();tm.setDate(tm.getDate()+1);tm.setHours(9,0,0,0);

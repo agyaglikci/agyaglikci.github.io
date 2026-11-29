@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title>Sıla Yolu Map</title>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/5.24.1/maplibre-gl.min.css">
 <style>
 :root{--bg:#f7f6f2;--panel:#fff;--ink:#1d2329;--mute:#68727c;--line:#e3e1da;--hi:#c0392b;--med:#b9770e;--ok:#1f7a6d;
   --info:#4a6a8a;--acc:#2f6fb3;--chip:#eef1f4;--agent:#f4f1fa}
@@ -67,16 +67,23 @@ summary{cursor:pointer;font-weight:600}
 .lbl{background:var(--ink);color:var(--panel);border-radius:11px;font:600 11px/20px system-ui;text-align:center;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.35)}
 .hzicon{font-size:15px;line-height:16px;text-align:center;filter:drop-shadow(0 1px 1px rgba(0,0,0,.5))}
 .small{font-size:11.5px}
-/* Leaflet draws popups, tooltips and the layer switcher white-on-dark-text no matter the theme;
-   make them follow the page so the buttons and selects inside stay readable in dark mode */
-.leaflet-popup-content-wrapper,.leaflet-popup-tip,.leaflet-tooltip,.leaflet-control-layers{background:var(--panel);color:var(--ink)}
-.leaflet-tooltip{border-color:var(--line)}
-.leaflet-tooltip-top:before{border-top-color:var(--panel)}.leaflet-tooltip-bottom:before{border-bottom-color:var(--panel)}
-.leaflet-tooltip-left:before{border-left-color:var(--panel)}.leaflet-tooltip-right:before{border-right-color:var(--panel)}
-.leaflet-container a.leaflet-popup-close-button{color:var(--mute)}
-.leaflet-bar a{background:var(--panel);color:var(--ink);border-bottom-color:var(--line)}
-.leaflet-control-attribution{background:var(--panel)!important;color:var(--mute)}
-.leaflet-control-attribution a{color:var(--acc)}
+/* MapLibre's popups and controls are white with dark text whatever the theme; make them follow
+   the page so the buttons and selects inside stay readable in dark mode */
+#map{background:var(--bg)}
+.maplibregl-popup-content{background:var(--panel);color:var(--ink);border-radius:9px;padding:10px 12px;box-shadow:0 3px 14px rgba(0,0,0,.3)}
+.maplibregl-popup-anchor-top .maplibregl-popup-tip,.maplibregl-popup-anchor-top-left .maplibregl-popup-tip,.maplibregl-popup-anchor-top-right .maplibregl-popup-tip{border-bottom-color:var(--panel)}
+.maplibregl-popup-anchor-bottom .maplibregl-popup-tip,.maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip,.maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip{border-top-color:var(--panel)}
+.maplibregl-popup-anchor-left .maplibregl-popup-tip{border-right-color:var(--panel)}.maplibregl-popup-anchor-right .maplibregl-popup-tip{border-left-color:var(--panel)}
+.maplibregl-popup-close-button{color:var(--mute);font-size:18px;padding:0 6px;background:none;border:0}
+.maplibregl-popup.tip .maplibregl-popup-content{padding:4px 8px;font-size:12px}
+.maplibregl-ctrl-group{background:var(--panel)}.maplibregl-ctrl-group button+button{border-top-color:var(--line)}
+.maplibregl-ctrl-attrib{background:var(--panel)!important;color:var(--mute)}.maplibregl-ctrl-attrib a{color:var(--acc)}
+.maplibregl-ctrl-scale{background:var(--panel);color:var(--ink);border-color:var(--ink)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .maplibregl-ctrl-icon,:root:not([data-theme="light"]) .maplibregl-ctrl-attrib-button{filter:invert(1) hue-rotate(180deg)}}
+:root[data-theme="dark"] .maplibregl-ctrl-icon,:root[data-theme="dark"] .maplibregl-ctrl-attrib-button{filter:invert(1) hue-rotate(180deg)}
+.lyr{padding:6px 9px;font-size:12px;display:flex;flex-direction:column;gap:3px;color:var(--ink)}
+.lyr label{display:flex;gap:5px;align-items:center;cursor:pointer;white-space:nowrap}
+.lbl,.hzicon{cursor:pointer}
 .pop select,.pop button{min-height:32px}
 </style>
 </head>
@@ -149,7 +156,7 @@ summary{cursor:pointer;font-weight:600}
 <div id="map"></div>
 </div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/5.24.1/maplibre-gl.min.js"></script>
 <script>
 /* =====================================================================
    Sıla Yolu map — incremental trip builder with a per-leg hazard agent.
@@ -396,12 +403,18 @@ function rangeCalc(s0,lat,lon,v,C){
   if(!ended)ended='36h';
   return {bat:bat,crew:km,crewT:s.t,charges:charges,kidKm:kidKm,ended:ended,el:el};}
 
-var RINGS=null;
+/* range rings live in one GeoJSON source: dashed straight-line circles first, replaced by the
+   road-distance outline when OSRM answers; ringSeq drops answers for a ring that was replaced */
+var RING={feats:[],center:null},ringSeq=0;
+function FC(f){return {type:'FeatureCollection',features:f};}
+function ringPoly(lat,lon,radii){var N=radii.length,ring=[];
+  for(var b=0;b<N;b++){var p=dest(lat,lon,radii[b],b*360/N);ring.push([p[1],p[0]]);}ring.push(ring[0]);return ring;}
+function setRings(){var src=MAPOK&&map.getSource('rings');if(!src)return;
+  src.setData(FC(RING.feats.concat(RING.center?[{type:'Feature',properties:{kind:'center'},
+    geometry:{type:'Point',coordinates:[RING.center[1],RING.center[0]]}}]:[])));}
+function clearRings(){RING={feats:[],center:null};ringSeq++;setRings();}
 function drawRange(lat,lon,s0,label,v){
-  var C=cfg(),r=rangeCalc(s0,lat,lon,v||90,C);
-  if(!RINGS)RINGS=L.layerGroup().addTo(map);RINGS.clearLayers();
-  var center=L.circleMarker([lat,lon],{radius:5,color:'#111',weight:2,fillColor:'#fff',fillOpacity:1}).addTo(RINGS);
-  var reach=Math.min(r.bat,r.crew);
+  var C=cfg(),r=rangeCalc(s0,lat,lon,v||90,C),seq=++ringSeq;
   var html='<div class="rng"><b>From '+esc(label)+'</b> · '+fmt(s0.t)+'<br>'+
     'Battery '+pct(s0.soc)+' · '+esc(NAME.G)+' '+pct(s0.G[1])+' · '+esc(NAME.B)+' '+pct(s0.B[1])+' mind<br>'+
     '<span class="k" style="background:#1f9d6a"></span><b>'+Math.round(r.bat)+' km</b> on this charge (down to '+C.res+'%)<br>'+
@@ -410,14 +423,15 @@ function drawRange(lat,lon,s0,label,v){
     (r.charges?', with '+r.charges+' charge stop'+(r.charges>1?'s':'')+' assumed':'')+'<br>'+
     (r.kidKm!==null?esc(KID)+' needs out of the seat after about <b>'+Math.round(r.kidKm)+' km</b><br>':'')+
     '<span class="mute small">Rings follow road distance (OSRM), measured at '+Math.round(v||90)+' km/h. Flat terrain assumed.</span></div>';
-  center.bindPopup(html).openPopup();
   var rings=[{km:r.bat,col:'#1f9d6a'},{km:r.crew,col:'#7a4fc4'}].filter(function(x){return x.km>5;});
-  rings.forEach(function(x){x.layer=L.circle([lat,lon],{radius:x.km/1.25*1000,color:x.col,weight:2,dashArray:'6 6',fill:false}).addTo(RINGS);});
-  roadRings(lat,lon,rings);
+  RING={center:[lat,lon],feats:rings.map(function(x){var rad=[];for(var b=0;b<72;b++)rad.push(x.km/1.25);
+    return {type:'Feature',properties:{kind:'crow',c:x.col},geometry:{type:'Polygon',coordinates:[ringPoly(lat,lon,rad)]}};})};
+  setRings();showPopup(lat,lon,html);
+  roadRings(lat,lon,rings,seq);
   return r;}
 /* turn a straight-line circle into a road-distance outline: sample 24 bearings, ask OSRM
    for the road distance to each, and scale each spoke so the road distance matches */
-function roadRings(lat,lon,rings){
+function roadRings(lat,lon,rings,seq){
   if(!rings.length)return;
   var N=24,dests=[];
   rings.forEach(function(x){var r0=x.km/1.25;x.r0=r0;x.idx=dests.length;
@@ -425,12 +439,11 @@ function roadRings(lat,lon,rings){
   var coords=[[lat,lon]].concat(dests).map(function(p){return p[1].toFixed(5)+','+p[0].toFixed(5);}).join(';');
   fetch('https://router.project-osrm.org/table/v1/driving/'+coords+'?sources=0&annotations=distance')
     .then(function(r){return r.json();}).then(function(j){
-      if(j.code!=='Ok')return;var D=j.distances[0];
-      rings.forEach(function(x){var poly=[];
-        for(var b=0;b<N;b++){var d=D[1+x.idx+b];var f=(d&&d>1000)?clamp(x.km*1000/d,0.35,1.15):0.8;
-          poly.push(dest(lat,lon,x.r0*f,b*360/N));}
-        if(x.layer)RINGS.removeLayer(x.layer);
-        L.polygon(poly,{color:x.col,weight:2.5,fillColor:x.col,fillOpacity:.06,smoothFactor:2}).addTo(RINGS);});
+      if(j.code!=='Ok'||seq!==ringSeq)return;var D=j.distances[0];
+      RING.feats=rings.map(function(x){var rad=[];
+        for(var b=0;b<N;b++){var d=D[1+x.idx+b];rad.push(x.r0*((d&&d>1000)?clamp(x.km*1000/d,0.35,1.15):0.8));}
+        return {type:'Feature',properties:{kind:'road',c:x.col},geometry:{type:'Polygon',coordinates:[ringPoly(lat,lon,rad)]}};});
+      setRings();
     }).catch(function(){});}
 function dest(lat,lon,km,brg){var r=Math.PI/180,d=km/6371,b=brg*r,a=lat*r,
   la=Math.asin(Math.sin(a)*Math.cos(d)+Math.cos(a)*Math.sin(d)*Math.cos(b)),
@@ -638,20 +651,82 @@ function brief(k){
     leg.agent.err=m;render();});}
 
 /* ---------------- map ---------------- */
-var map=L.map('map',{zoomControl:true}).setView([45.2,17.5],5);
-var base={'OpenStreetMap':L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}),
-  'Esri streets':L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
-  {maxZoom:19,attribution:'Tiles &copy; Esri &mdash; Esri, HERE, Garmin, &copy; OpenStreetMap contributors'})};
-base.OpenStreetMap.addTo(map);
-// opened straight from disk, OSM's tile servers may refuse (no referrer): fall back once to Esri
-var tileErr=0;base.OpenStreetMap.on('tileerror',function(){if(++tileErr===4&&map.hasLayer(base.OpenStreetMap)){
-  map.removeLayer(base.OpenStreetMap);base['Esri streets'].addTo(map);}});
-var LR=L.layerGroup().addTo(map),LS=L.layerGroup().addTo(map),LC=L.layerGroup().addTo(map),LH=L.layerGroup().addTo(map);
-L.control.layers(base,{'Route':LR,'Stops':LS,'Fast chargers on the route':LC,'Hazards':LH}).addTo(map);
-map.attributionControl.addAttribution('Chargers: <a href="https://openchargemap.org" target="_blank" rel="noopener">Open Charge Map</a> &amp; providers (CC BY 4.0 / CC0)');
+/* MapLibre on a globe: zoomed out, the whole route keeps its true proportions (Web Mercator
+   stretches Germany ~17% more than Turkey); zoomed in it blends into the flat map, which is
+   exact at that scale. Vector tiles come from OpenFreeMap (no key); OSM raster is the fallback. */
+var STYLES={light:'https://tiles.openfreemap.org/styles/liberty',dark:'https://tiles.openfreemap.org/styles/dark'};
+var RASTER={version:8,sources:{osm:{type:'raster',tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],tileSize:256,maxzoom:19,
+  attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'}},
+  layers:[{id:'osm',type:'raster',source:'osm'}]};
+var OCM_ATTR='Chargers: <a href="https://openchargemap.org" target="_blank" rel="noopener">Open Charge Map</a> &amp; providers (CC BY 4.0 / CC0)';
+var MAPOK=false,baseDark=null,POP=null,TIP=null,CHG=[],markerHit=0;
+var MK={stops:[],haz:[]},VIS={route:true,stops:true,chargers:true,hazards:true};
 var COL={G:{d:'#2f6fb3',n:'#5b3fa0'},B:{d:'#d9822b',n:'#c0392b'}};
-
-map.on('click',function(e){openAdd(e.latlng,null);});
+var map=new maplibregl.Map({container:'map',center:[17.5,45.2],zoom:3.2,attributionControl:false,
+  style:{version:8,sources:{},layers:[{id:'bg',type:'background',paint:{'background-color':'#dfe6ea'}}]},
+  dragRotate:false,pitchWithRotate:false,touchPitch:false});
+map.touchZoomRotate.disableRotation();
+map.addControl(new maplibregl.NavigationControl({showCompass:false}),'top-left');
+map.addControl(new maplibregl.GlobeControl(),'top-left');
+map.addControl(new maplibregl.ScaleControl({unit:'metric',maxWidth:120}),'bottom-left');
+map.addControl(new maplibregl.AttributionControl({compact:true,customAttribution:OCM_ATTR}),'bottom-right');
+function LayerCtl(){}
+LayerCtl.prototype.onAdd=function(){var d=document.createElement('div');d.className='maplibregl-ctrl maplibregl-ctrl-group lyr';
+  d.innerHTML=[['route','Route'],['stops','Stops'],['chargers','Fast chargers'],['hazards','Hazards']].map(function(x){
+    return '<label><input type="checkbox" data-v="'+x[0]+'"'+(VIS[x[0]]?' checked':'')+'> '+x[1]+'</label>';}).join('');
+  d.addEventListener('change',function(e){var v=e.target.getAttribute('data-v');if(!v)return;VIS[v]=e.target.checked;applyVis();});
+  this._d=d;return d;};
+LayerCtl.prototype.onRemove=function(){this._d.remove();};
+map.addControl(new LayerCtl(),'top-right');
+function isDarkTheme(){var t=document.documentElement.getAttribute('data-theme');if(t==='dark')return true;if(t==='light')return false;
+  return !!(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches);}
+function setBase(){var dark=isDarkTheme();if(dark===baseDark)return;baseDark=dark;
+  var ac=new AbortController(),tm=setTimeout(function(){ac.abort();},8000);
+  fetch(STYLES[dark?'dark':'light'],{signal:ac.signal}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json();})
+    .then(function(st){clearTimeout(tm);map.setStyle(st,{diff:false});})
+    .catch(function(){clearTimeout(tm);map.setStyle(RASTER,{diff:false});});}
+try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',setBase);}catch(e){}
+// every style load (first load, dark/light switch) wipes our layers, so they are rebuilt here
+map.on('style.load',function(){
+  try{map.setProjection({type:'globe'});}catch(e){}
+  ['route','chargers','rings'].forEach(function(id){if(!map.getSource(id))map.addSource(id,{type:'geojson',data:FC([])});});
+  map.addLayer({id:'rings-fill',type:'fill',source:'rings',filter:['==',['get','kind'],'road'],paint:{'fill-color':['get','c'],'fill-opacity':0.07}});
+  map.addLayer({id:'rings-road',type:'line',source:'rings',filter:['==',['get','kind'],'road'],paint:{'line-color':['get','c'],'line-width':2.5}});
+  map.addLayer({id:'rings-crow',type:'line',source:'rings',filter:['==',['get','kind'],'crow'],paint:{'line-color':['get','c'],'line-width':2,'line-dasharray':[2,2]}});
+  map.addLayer({id:'route',type:'line',source:'route',layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':['get','c'],'line-width':5,'line-opacity':0.9}});
+  map.addLayer({id:'chargers',type:'circle',source:'chargers',paint:{'circle-radius':['get','r'],'circle-color':['get','c'],
+    'circle-stroke-color':'#ffffff','circle-stroke-width':1.5}});
+  map.addLayer({id:'rings-center',type:'circle',source:'rings',filter:['==',['get','kind'],'center'],
+    paint:{'circle-radius':5,'circle-color':'#ffffff','circle-stroke-color':'#111111','circle-stroke-width':2}});
+  MAPOK=true;applyVis();drawMap();setRings();});
+function applyVis(){
+  if(MAPOK)[['route','route'],['chargers','chargers']].forEach(function(x){if(map.getLayer(x[0]))map.setLayoutProperty(x[0],'visibility',VIS[x[1]]?'visible':'none');});
+  MK.stops.forEach(function(m){m.getElement().style.display=VIS.stops?'':'none';});
+  MK.haz.forEach(function(m){m.getElement().style.display=VIS.hazards?'':'none';});}
+function showPopup(lat,lon,content){closePopup();
+  POP=new maplibregl.Popup({maxWidth:'310px',focusAfterOpen:false}).setLngLat([lon,lat]);
+  if(typeof content==='string')POP.setHTML(content);else POP.setDOMContent(content);
+  POP.addTo(map);return POP;}
+function closePopup(){if(POP){POP.remove();POP=null;}}
+function fitTo(points){if(!points.length)return;var bb=new maplibregl.LngLatBounds();
+  points.forEach(function(p){bb.extend([p[1],p[0]]);});
+  if(points.length===1)map.jumpTo({center:[points[0][1],points[0][0]],zoom:8});else map.fitBounds(bb,{padding:40,duration:0});}
+function chLabel(ch){return ch.name+(ch.op?' · '+ch.op:'')+(ch.kw?' · '+ch.kw+' kW':ch.dc===true?' · fast DC':' · power unknown');}
+// a tap within ~10 px of a charger dot counts as a tap on it (dots are small on a phone)
+function chargerAt(pt){if(!MAPOK||!VIS.chargers||!map.getLayer('chargers'))return null;
+  var f=map.queryRenderedFeatures([[pt.x-10,pt.y-10],[pt.x+10,pt.y+10]],{layers:['chargers']}),best=null,bd=1e9;
+  f.forEach(function(x){var ch=CHG[x.properties.i];if(!ch)return;var q=map.project([ch.lon,ch.lat]),d=(q.x-pt.x)*(q.x-pt.x)+(q.y-pt.y)*(q.y-pt.y);
+    if(d<bd){bd=d;best=ch;}});
+  return best;}
+map.on('click',function(e){if(Date.now()-markerHit<400)return;
+  var ch=chargerAt(e.point);if(ch){openAdd({lat:ch.lat,lng:ch.lon},ch);return;}
+  openAdd(e.lngLat,null);});
+map.on('mousemove',function(e){var ch=chargerAt(e.point);map.getCanvas().style.cursor=ch?'pointer':'';
+  if(!ch){if(TIP){TIP.remove();TIP=null;}return;}
+  if(TIP&&TIP._ch===ch)return;if(TIP)TIP.remove();
+  TIP=new maplibregl.Popup({closeButton:false,closeOnClick:false,className:'tip',offset:10}).setLngLat([ch.lon,ch.lat]).setText(chLabel(ch)).addTo(map);TIP._ch=ch;});
+map.on('mouseout',function(){if(TIP){TIP.remove();TIP=null;}});
+setBase();
 /* the add-stop popup; `ch` is set when it was opened from a charger dot, so the stop lands on it */
 function openAdd(latlng,ch){
   var lat=latlng.lat,lon=latlng.lng,div=document.createElement('div');div.className='pop';
@@ -665,10 +740,10 @@ function openAdd(latlng,ch){
     '<div class="row"><button data-a="range">◎ How far from here?</button></div>'+
     '<div class="small mute" style="margin-top:4px">Range shows how far you could still go if you drove here next.</div>';}
   div.addEventListener('click',function(ev){var a=ev.target.getAttribute('data-a');if(!a)return;
-    if(a==='start'){addStop(lat,lon,'start',ch&&ch.name);map.closePopup();}
-    if(a==='add'){addStop(lat,lon,div.querySelector('[data-k=type]').value,ch&&ch.name);map.closePopup();}
-    if(a==='range'){map.closePopup();rangeVia(lat,lon);}});
-  L.popup().setLatLng(latlng).setContent(div).openOn(map);}
+    if(a==='start'){addStop(lat,lon,'start',ch&&ch.name);closePopup();}
+    if(a==='add'){addStop(lat,lon,div.querySelector('[data-k=type]').value,ch&&ch.name);closePopup();}
+    if(a==='range'){closePopup();rangeVia(lat,lon);}});
+  showPopup(lat,lon,div);}
 
 function rangeVia(lat,lon){
   var last=T.stops[T.stops.length-1];if(!last||!last._dep){return;}
@@ -685,28 +760,34 @@ function addStop(lat,lon,type,name){
     .catch(function(){});
   ensureLegs();recompute();render();save();}
 
+function lineF(pts,c){return {type:'Feature',properties:{c:c},geometry:{type:'LineString',coordinates:pts.map(function(p){return [p[1],p[0]];})}};}
+function addMarker(lat,lon,el,group){var m=new maplibregl.Marker({element:el}).setLngLat([lon,lat]).addTo(map);
+  el.addEventListener('mousedown',function(){markerHit=Date.now();});el.addEventListener('touchstart',function(){markerHit=Date.now();},{passive:true});
+  (group==='stops'?MK.stops:MK.haz).push(m);el.style.display=VIS[group]?'':'none';return m;}
 function drawMap(){
-  LR.clearLayers();LS.clearLayers();LC.clearLayers();LH.clearLayers();
+  MK.stops.forEach(function(m){m.remove();});MK.haz.forEach(function(m){m.remove();});MK={stops:[],haz:[]};
+  var routeF=[],chF=[];CHG=[];
   T.stops.forEach(function(s,i){
-    var ic=L.divIcon({className:'',html:'<div class="lbl" style="width:24px;height:24px">'+(i+1)+'</div>',iconSize:[24,24],iconAnchor:[12,12]});
-    var m=L.marker([s.lat,s.lon],{icon:ic,title:s.name}).addTo(LS);
-    m.on('click',function(){var st=s._dep||s._arr;if(!st)return;
-      var nx=legOf(i),v=nx&&nx.durH?nx.km/nx.durH:90;drawRange(s.lat,s.lon,st,s.name+(s._dep?' (leaving)':''),v);});});
+    var el=document.createElement('div');el.className='lbl';el.style.width='24px';el.style.height='24px';el.textContent=String(i+1);el.title=s.name;
+    el.addEventListener('click',function(ev){ev.stopPropagation();markerHit=Date.now();var st=s._dep||s._arr;if(!st)return;
+      var nx=legOf(i),v=nx&&nx.durH?nx.km/nx.durH:90;drawRange(s.lat,s.lon,st,s.name+(s._dep?' (leaving)':''),v);});
+    addMarker(s.lat,s.lon,el,'stops');});
   for(var i=0;i<T.stops.length-1;i++){var leg=legOf(i);if(!leg||leg.status!=='ok')continue;
     // chargers first, so they show even while this leg's simulation is waiting on an earlier one
     (leg.chargers||[]).forEach(function(ch){
-      var big=ch.kw>=150,mid=ch.kw>=50,col=ch.dc!==true?'#8a9399':big?'#0b6b45':'#1f9d6a';
-      L.circleMarker([ch.lat,ch.lon],{radius:ch.dc!==true?4:big?7:mid?6:5,color:'#fff',weight:1.5,fillColor:col,fillOpacity:.95,bubblingMouseEvents:false})
-        .bindTooltip(esc(ch.name)+(ch.op?' · '+esc(ch.op):'')+(ch.kw?' · '+ch.kw+' kW':ch.dc===true?' · fast DC':' · power unknown'))
-        .on('click',function(e){L.DomEvent.stop(e);openAdd(L.latLng(ch.lat,ch.lon),ch);}).addTo(LC);});
+      var big=ch.kw>=150,mid=ch.kw>=50;
+      chF.push({type:'Feature',properties:{i:CHG.length,r:ch.dc!==true?4:big?7:mid?6:5,c:ch.dc!==true?'#8a9399':big?'#0b6b45':'#1f9d6a'},
+        geometry:{type:'Point',coordinates:[ch.lon,ch.lat]}});CHG.push(ch);});
     var S=leg._sim,sm=S?S.samples:[],c=COL[S?S.drv:'G'],k0=0;
-    if(!sm.length){L.polyline(leg.pts,{color:'#888',weight:4}).addTo(LR);continue;}
+    if(!sm.length){routeF.push(lineF(leg.pts,'#888888'));continue;}
     var cur=sm[0].dark;
     for(var j=1;j<=sm.length;j++){if(j===sm.length||sm[j].dark!==cur){var k1=Math.round(sm[j-1].k);
-        L.polyline(leg.pts.slice(k0,k1+1),{color:cur?c.n:c.d,weight:5,opacity:.9}).addTo(LR);k0=k1;if(j<sm.length)cur=sm[j].dark;}}
+        if(k1>k0)routeF.push(lineF(leg.pts.slice(k0,k1+1),cur?c.n:c.d));k0=k1;if(j<sm.length)cur=sm[j].dark;}}
     (leg._hz||[]).forEach(function(h){if(h.k==null||h.sev==='info')return;var p=posAt(leg,h.k);if(!p)return;
-      L.marker(p,{icon:L.divIcon({className:'hzicon',html:h.sev==='high'?'⛔':'⚠️',iconSize:[16,16]})})
-        .bindTooltip(h.text.replace(/<[^>]+>/g,'')).addTo(LH);});}}
+      var el=document.createElement('div');el.className='hzicon';el.textContent=h.sev==='high'?'⛔':'⚠️';el.title=h.text.replace(/<[^>]+>/g,'');
+      el.addEventListener('click',function(ev){ev.stopPropagation();markerHit=Date.now();showPopup(p[0],p[1],'<div class="small">'+h.text+'</div>');});
+      addMarker(p[0],p[1],el,'hazards');});}
+  if(MAPOK){map.getSource('route').setData(FC(routeF));map.getSource('chargers').setData(FC(chF));}}
 
 /* ---------------- side panel ---------------- */
 function stateLine(s,C){if(!s)return '';
@@ -780,9 +861,9 @@ $('list').addEventListener('click',function(e){var t=e.target,a=t.getAttribute('
     corridor(lg).then(function(){lg._busy=0;recompute();render();save();if($('aAuto').checked&&!lg.chargersErr)brief(lg.key);});}
   if(a==='del'){T.stops.pop();recompute();render();save();}
   if(a==='rng'){var i=+t.getAttribute('data-i'),s=T.stops[i],st=s._dep||s._arr;if(!st)return;var nx=legOf(i),pv=legOf(i-1);
-    var v=nx&&nx.durH?nx.km/nx.durH:(pv&&pv.durH?pv.km/pv.durH:90);map.setView([s.lat,s.lon],Math.min(map.getZoom(),7));drawRange(s.lat,s.lon,st,s.name,v);}});
+    var v=nx&&nx.durH?nx.km/nx.durH:(pv&&pv.durH?pv.km/pv.durH:90);map.jumpTo({center:[s.lon,s.lat],zoom:Math.min(map.getZoom(),7)});drawRange(s.lat,s.lon,st,s.name,v);}});
 $('bUndo').onclick=function(){if(T.stops.length){T.stops.pop();recompute();render();save();}};
-$('bClr').onclick=function(){if(RINGS)RINGS.clearLayers();};
+$('bClr').onclick=function(){clearRings();closePopup();};
 $('bNew').onclick=function(){if(!confirm('Remove every stop and start over?'))return;T.stops=[];recompute();render();save();};
 $('bExp').onclick=function(){var b=new Blob([JSON.stringify(snapshot(),null,1)],{type:'application/json'}),a=document.createElement('a');
   a.href=URL.createObjectURL(b);a.download='sila-yolu-map.json';a.click();};
@@ -797,8 +878,8 @@ function search(){var q=$('q').value.trim();if(!q)return;$('qres').innerHTML='<s
     if(!r.length){$('qres').innerHTML='<span class="mute small">Nothing found.</span>';return;}
     $('qres').innerHTML=r.map(function(x,i){return '<div data-n="'+i+'">'+esc(x.display_name)+'</div>';}).join('');
     $('qres').onclick=function(e){var n=e.target.getAttribute('data-n');if(n==null)return;var x=r[+n],lat=+x.lat,lon=+x.lon;
-      $('qres').innerHTML='';$('q').value='';map.setView([lat,lon],Math.max(map.getZoom(),9));
-      if(!T.stops.length)addStop(lat,lon,'start');else{map.fire('click',{latlng:L.latLng(lat,lon)});}};})
+      $('qres').innerHTML='';$('q').value='';map.jumpTo({center:[lon,lat],zoom:Math.max(map.getZoom(),9)});
+      if(!T.stops.length)addStop(lat,lon,'start');else{openAdd({lat:lat,lng:lon},null);}};})
   .catch(function(){$('qres').innerHTML='<span class="bad small">Search service didn\'t answer.</span>';});}
 
 /* settings */
@@ -825,7 +906,7 @@ function load(){try{var k=localStorage.getItem(STORE+'.key');if(k){$('aKey').val
 loadDS().then(function(){Object.keys(CACHE).forEach(function(k){var l=CACHE[k];if(l.status==='ok'&&!l.chargers&&!l._busy)attachChargers(l);});
   recompute();render();}).catch(function(){var el=$('dsInfo');if(el)el.textContent='The charger file could not be loaded, so chargers come from live OpenStreetMap (Overpass) when it answers.';});
 if(load()){recompute();render();ensureLegs();
-  var b=T.stops.map(function(s){return [s.lat,s.lon];});if(b.length>1)map.fitBounds(b,{padding:[30,30]});else if(b.length)map.setView(b[0],8);}
+  var b=T.stops.map(function(s){return [s.lat,s.lon];});fitTo(b);}
 else{var tm=new Date();tm.setDate(tm.getDate()+1);tm.setHours(9,0,0,0);
   $('dep').value=new Date(tm.getTime()-tm.getTimezoneOffset()*6e4).toISOString().slice(0,16);render();}
 </script>

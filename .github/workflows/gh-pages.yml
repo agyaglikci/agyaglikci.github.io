@@ -2,6 +2,10 @@ name: Publish to GH Pages
 on:
   push:
     branches: [ main ]
+  # the publication list lives on the group site; rebuild daily so new papers show up here
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
 permissions:
   contents: write
 
@@ -58,6 +62,9 @@ jobs:
       # # Optional sanity check (helps catch path issues fast)
       # - name: Smoke-test Puppeteer launch
       #   run: node -e "const p=require('puppeteer');(async()=>{const b=await p.launch({executablePath:process.env.PUPPETEER_EXECUTABLE_PATH,headless:true});const pg=await b.newPage();await pg.goto('https://example.com',{waitUntil:'load',timeout:30000});console.log('PPT OK');await b.close();})();"
+
+      - name: Fetch publications from the group website
+        run: node src/fetch-publications.js
 
       - name: Build
         # env:

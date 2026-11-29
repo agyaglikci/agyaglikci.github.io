@@ -1,0 +1,760 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Sıla Yolu Map</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--bg:#f7f6f2;--panel:#fff;--ink:#1d2329;--mute:#68727c;--line:#e3e1da;--hi:#c0392b;--med:#b9770e;--ok:#1f7a6d;
+  --info:#4a6a8a;--acc:#2f6fb3;--chip:#eef1f4;--agent:#f4f1fa}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15181b;--panel:#1d2125;--ink:#e6e8ea;--mute:#98a2ab;
+  --line:#2e3439;--hi:#ff7b6b;--med:#f0b44c;--ok:#4cc3ad;--info:#8fb3d6;--acc:#6ea8e8;--chip:#262b30;--agent:#25212e}}
+:root[data-theme="dark"]{--bg:#15181b;--panel:#1d2125;--ink:#e6e8ea;--mute:#98a2ab;--line:#2e3439;--hi:#ff7b6b;--med:#f0b44c;
+  --ok:#4cc3ad;--info:#8fb3d6;--acc:#6ea8e8;--chip:#262b30;--agent:#25212e}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
+#app{display:flex;height:100%}
+#side{width:410px;min-width:330px;height:100%;overflow:auto;background:var(--panel);border-right:1px solid var(--line);padding:12px 14px 40px}
+#map{flex:1;height:100%}
+@media (max-width:800px){#app{flex-direction:column}#side{width:100%;height:auto;max-height:none;border-right:0;order:2}
+  #map{height:60vh;flex:none;order:1}html,body{height:auto}}
+h1{font-size:17px;margin:0 0 2px}
+.sub{color:var(--mute);font-size:12px;margin-bottom:10px}
+.sum{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;background:var(--chip);border-radius:8px;padding:8px 10px;margin-bottom:10px;font-size:12.5px}
+.sum b{font-size:13.5px}
+.row{display:flex;gap:6px;align-items:center}
+input,select,button{font:inherit;color:inherit}
+input,select{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:4px 6px}
+button{background:var(--chip);border:1px solid var(--line);border-radius:6px;padding:4px 9px;cursor:pointer}
+button:hover{border-color:var(--acc)}
+button.pri{background:var(--acc);color:#fff;border-color:var(--acc)}
+#q{flex:1;min-width:0}
+#qres{margin:4px 0 8px}
+#qres div{padding:4px 6px;border-radius:5px;cursor:pointer;font-size:12.5px}
+#qres div:hover{background:var(--chip)}
+.hint{color:var(--mute);font-size:12px;margin:6px 0 10px}
+.card{border:1px solid var(--line);border-radius:9px;padding:8px 10px;margin:8px 0;background:var(--panel)}
+.stop .hd{display:flex;align-items:center;gap:7px}
+.num{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;border-radius:11px;background:var(--ink);color:var(--panel);font-size:11.5px;font-weight:600}
+.nm{font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ctl{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;font-size:12px;color:var(--mute)}
+.ctl label{display:flex;align-items:center;gap:4px}
+.ctl input{width:52px;padding:2px 4px}.ctl select{padding:2px 4px}
+.st{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px;margin-top:5px}
+.st span{white-space:nowrap}
+.mute{color:var(--mute)}
+.leg{margin-left:12px;border-left:3px solid var(--acc);border-radius:0 9px 9px 0}
+.leg .hd{font-size:12.5px}
+.hz{list-style:none;margin:6px 0 0;padding:0}
+.hz li{font-size:12.5px;padding:3px 0 3px 18px;position:relative}
+.hz li:before{content:"";position:absolute;left:3px;top:8px;width:8px;height:8px;border-radius:4px}
+.hz li.high:before{background:var(--hi)}.hz li.med:before{background:var(--med)}.hz li.info:before{background:var(--info)}
+.hz li.okk:before{background:var(--ok)}
+.agent{background:var(--agent);border-radius:7px;padding:7px 9px;margin-top:7px;font-size:12.5px;white-space:pre-wrap}
+.agent .ah{display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:var(--mute);margin-bottom:3px;white-space:normal}
+.bad{color:var(--hi)}.warn{color:var(--med)}.good{color:var(--ok)}
+details{border:1px solid var(--line);border-radius:9px;padding:6px 10px;margin:10px 0}
+summary{cursor:pointer;font-weight:600}
+.grid{display:grid;grid-template-columns:1fr auto;gap:5px 10px;align-items:center;margin-top:8px;font-size:12.5px}
+.grid input{width:78px}.grid input.w{width:150px}
+.pop{min-width:220px;font-size:12.5px}
+.pop .row{margin-top:6px;flex-wrap:wrap}
+.pop b{font-size:13px}
+.rng{font-size:12.5px;line-height:1.45}
+.rng .k{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.lbl{background:var(--ink);color:var(--panel);border-radius:11px;font:600 11px/20px system-ui;text-align:center;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.35)}
+.hzicon{font-size:15px;line-height:16px;text-align:center;filter:drop-shadow(0 1px 1px rgba(0,0,0,.5))}
+.small{font-size:11.5px}
+</style>
+</head>
+<body>
+<div id="app">
+<aside id="side">
+  <h1>Sıla Yolu · map</h1>
+  <div class="sub">Click the map: add the next stop, or see how far the car and the two of you can still go from there.</div>
+  <div class="sum" id="sum"></div>
+  <div class="row"><input id="q" placeholder="Add next stop by name, e.g. Ionity Leipheim"><button id="qb">Find</button></div>
+  <div id="qres"></div>
+  <div id="list"></div>
+  <div class="row" style="margin-top:8px;flex-wrap:wrap">
+    <button id="bUndo">Remove last stop</button><button id="bExp">Export JSON</button><button id="bImp">Import JSON</button>
+    <button id="bClr">Clear range rings</button><button id="bNew">Start over</button>
+    <input type="file" id="file" accept="application/json" style="display:none">
+  </div>
+
+  <details id="dAgent">
+    <summary>Hazard agent</summary>
+    <div class="small mute" style="margin-top:6px">After each new leg, the page does the maths itself: routing, battery, fatigue model, chargers, borders, elevation and weather. The agent gets only that one leg's fact sheet and writes a short, ranked hazard briefing. It doesn't plan the whole trip, so each call is small and quick. Without a key you still get the full computed hazard list.</div>
+    <div class="grid">
+      <span>Anthropic API key</span><input class="w" id="aKey" type="password" placeholder="sk-ant-…" autocomplete="off">
+      <span>Remember the key in this browser</span><input id="aRem" type="checkbox">
+      <span>Model</span><select id="aModel">
+        <option value="claude-haiku-5-5">Claude Haiku 5.5 (fastest)</option>
+        <option value="claude-sonnet-5-5">Claude Sonnet 5.5</option>
+        <option value="claude-opus-5-5">Claude Opus 5.5</option></select>
+      <span>Brief every new leg automatically</span><input id="aAuto" type="checkbox" checked>
+    </div>
+    <div class="small mute" style="margin-top:6px">The key goes only to api.anthropic.com, straight from this page. If you tick "remember", it's stored in this browser's local storage.</div>
+  </details>
+
+  <details id="dSet">
+    <summary>Car, crew and kid</summary>
+    <div class="grid">
+      <span>Driver A name</span><input class="w" id="nA" placeholder="Driver A">
+      <span>Driver B name (settles the kid to sleep)</span><input class="w" id="nB" placeholder="Driver B">
+      <span>Kid's name</span><input class="w" id="nK" placeholder="Kid">
+      <span>Departure</span><input class="w" id="dep" type="datetime-local">
+      <span>Usable battery (kWh)</span><input id="kwh" type="number" value="86">
+      <span>Consumption, winter (kWh/100 km)</span><input id="cons" type="number" value="20" step="0.5">
+      <span>Battery at departure (%)</span><input id="soc0" type="number" value="100">
+      <span>Reserve, never below (%)</span><input id="res" type="number" value="10">
+      <span>Charge stops charge to (%)</span><input id="chTo" type="number" value="80">
+      <span>Charging power up to 80% (kW)</span><input id="kw" type="number" value="90">
+      <span>Charging power above 80% (kW)</span><input id="kwHi" type="number" value="40">
+      <span>Car + people + luggage (kg)</span><input id="mass" type="number" value="2500">
+      <span>Pace vs. router time (×)</span><input id="pace" type="number" value="1.10" step="0.05">
+      <span>Driver A start body/mind (%)</span><input id="gS" type="number" value="85">
+      <span>Driver B start body/mind (%)</span><input id="bS" type="number" value="75">
+      <span>Swap floor (%)</span><input id="floor" type="number" value="40">
+      <span>Abort level (%)</span><input id="abort" type="number" value="35">
+      <span>Longest stint at the wheel (min)</span><input id="stint" type="number" value="150">
+      <span>Kid wakes / goes to bed</span><span><input id="kWake" value="06:40" style="width:56px"> <input id="kBed" value="20:00" style="width:56px"></span>
+      <span>Nap from / length in car (min)</span><span><input id="kNap" value="13:30" style="width:56px"> <input id="kNapC" type="number" value="90" style="width:50px"></span>
+      <span>Max awake in the seat (min)</span><input id="kSeat" type="number" value="165">
+    </div>
+    <div class="small mute" style="margin-top:6px">Fatigue rates match the Sıla Yolu planner's fatigue model. "Night" driving means the sun is more than 6° below the horizon at the car's position, not a clock time. The kid's schedule stays on home time.</div>
+  </details>
+</aside>
+<div id="map"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+/* =====================================================================
+   Sıla Yolu map — incremental trip builder with a per-leg hazard agent.
+   Data: OSRM (road), Overpass (chargers, border posts), Open-Meteo
+   (elevation, forecast), Nominatim (names). Nothing about a real place
+   is typed in by hand: if a source does not know it, the page says so.
+   ===================================================================== */
+var RATE={'drive-day':[-4,-5],'drive-night':[-5,-7],'kid-duty':[-3,-3],'rest':[1,1],
+          'stop-break':[3,4],'car-sleep':[7,7],'hotel-evening':[0,0.97]};
+var NAME={G:'Driver A',B:'Driver B'},KID='Kid';
+function syncNames(){NAME.G=($('nA').value||'').trim()||'Driver A';NAME.B=($('nB').value||'').trim()||'Driver B';KID=($('nK').value||'').trim()||'Kid';}
+var TZ={de:'Europe/Berlin',at:'Europe/Vienna',si:'Europe/Ljubljana',hr:'Europe/Zagreb',rs:'Europe/Belgrade',hu:'Europe/Budapest',
+  ba:'Europe/Sarajevo',me:'Europe/Podgorica',mk:'Europe/Skopje',bg:'Europe/Sofia',ro:'Europe/Bucharest',gr:'Europe/Athens',
+  tr:'Europe/Istanbul',ch:'Europe/Zurich',it:'Europe/Rome',cz:'Europe/Prague',sk:'Europe/Bratislava',fr:'Europe/Paris',
+  lu:'Europe/Luxembourg',be:'Europe/Brussels',nl:'Europe/Amsterdam',pl:'Europe/Warsaw',al:'Europe/Tirane',xk:'Europe/Belgrade'};
+var SCHENGEN={at:1,be:1,bg:1,hr:1,cz:1,dk:1,ee:1,fi:1,fr:1,de:1,gr:1,hu:1,is:1,it:1,lv:1,li:1,lt:1,lu:1,mt:1,nl:1,no:1,pl:1,
+  pt:1,ro:1,sk:1,si:1,es:1,se:1,ch:1};
+var OVERPASS=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter'];
+var SDK_URL='https://cdn.jsdelivr.net/npm/@anthropic-ai/sdk@1.8.0/+esm';
+var STORE='silaYolu.map.v1';
+
+var T={stops:[]};          // the trip: an ordered list of stops
+var CACHE={};              // leg data keyed by its two endpoints, so nothing is fetched twice
+var SEQ=1;
+
+/* ---------------- small helpers ---------------- */
+function $(id){return document.getElementById(id);}
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+function num(id,d){var v=parseFloat($(id).value);return isNaN(v)?d:v;}
+function hm(s){var p=String(s).split(':');return (+p[0]||0)+((+p[1]||0)/60);}
+function clamp(x,a,b){return Math.max(a,Math.min(b,x));}
+function hav(a,b,c,d){var r=Math.PI/180,x=Math.sin((c-a)*r/2),y=Math.sin((d-b)*r/2);
+  return 12742*Math.asin(Math.sqrt(x*x+Math.cos(a*r)*Math.cos(c*r)*y*y));}
+function hod(t){var d=new Date(t);return d.getHours()+d.getMinutes()/60;}
+function fmt(t){return new Date(t).toLocaleString('en-GB',{weekday:'short',hour:'2-digit',minute:'2-digit'});}
+function fmtLocal(t,cc){var z=TZ[cc];if(!z)return '';
+  var a=new Date(t).toLocaleString('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:z}),
+      b=new Date(t).toLocaleString('en-GB',{hour:'2-digit',minute:'2-digit'});
+  return a===b?'':' (local '+a+')';}
+function dur(h){var H=Math.floor(h+1e-9),M=Math.round((h-H)*60);if(M===60){H++;M=0;}return H+' h '+(M<10?'0':'')+M;}
+function pct(x){return Math.round(x)+'%';}
+function cfg(){syncNames();var d=new Date($('dep').value);
+  return {dep:isNaN(d)?Date.now():d.getTime(),kwh:num('kwh',86),cons:num('cons',20),soc0:num('soc0',100),res:num('res',10),
+    chTo:num('chTo',80),kw:num('kw',90),kwHi:num('kwHi',40),mass:num('mass',2500),pace:num('pace',1.1),
+    gS:num('gS',85),bS:num('bS',75),floor:num('floor',40),abort:num('abort',35),stint:num('stint',150)/60,
+    wake:hm($('kWake').value),bed:hm($('kBed').value),nap:hm($('kNap').value),napC:num('kNapC',90)/60,seat:num('kSeat',165)/60};}
+
+/* sun altitude in degrees (low-precision solar position, good to a few minutes) */
+function sunAlt(lat,lon,t){var r=Math.PI/180,d=t/864e5-10957.5,g=(357.529+0.98560028*d)*r,q=280.459+0.98564736*d,
+  L=(q+1.915*Math.sin(g)+0.02*Math.sin(2*g))*r,e=(23.439-3.6e-7*d)*r,
+  ra=Math.atan2(Math.cos(e)*Math.sin(L),Math.cos(L)),dec=Math.asin(Math.sin(e)*Math.sin(L)),
+  gm=((18.697374558+24.06570982441908*d)%24+24)%24,H=(gm*15+lon)*r-ra;
+  return Math.asin(Math.sin(lat*r)*Math.sin(dec)+Math.cos(lat*r)*Math.cos(dec)*Math.cos(H))/r;}
+function isDark(lat,lon,t){return sunAlt(lat,lon,t)<-6;}
+
+/* ---------------- fatigue model (same rates as the planner) ---------------- */
+function adv(s,a,h){var r=RATE[a],b=s[0]+r[0]*h,m=s[1]+r[1]*h;
+  if(a==='rest'||a==='car-sleep'){b=Math.min(b,Math.max(75,s[0]));m=Math.min(m,Math.max(75,s[1]));}
+  return [clamp(b,0,100),clamp(m,0,100)];}
+function kadv(k,st,h){if(st==='asleep')return [Math.min(k[0]+20*h,95),95];
+  if(st==='awake-car')return [clamp(k[0]-8*h,0,100),clamp(k[1]-10*h,0,100)];
+  return [clamp(k[0]-12*h,0,100),Math.min(k[1]+15*h,95)];}
+function kidAsleep(t,C){var h=hod(t);return h>=C.bed||h<C.wake||(h>=C.nap&&h<C.nap+C.napC);}
+function clone(s){return {t:s.t,soc:s.soc,G:s.G.slice(),B:s.B.slice(),K:s.K.slice(),drv:s.drv,seat:s.seat,cont:s.cont};}
+function mindOf(s,w){return w==='G'?s.G[1]:s.B[1];}
+
+/* ---------------- energy ---------------- */
+function chargeH(s0,s1,C){var h=0,a=Math.min(s1,80)-Math.min(s0,80),b=Math.max(s1,80)-Math.max(s0,80);
+  if(a>0)h+=a/100*C.kwh/C.kw; if(b>0)h+=b/100*C.kwh/C.kwHi; return h;}
+function socAfter(s0,h,cap,C){var s=s0,lo=Math.min(cap,80);
+  if(s<lo){var need=(lo-s)/100*C.kwh/C.kw;if(h<=need)return s+h*C.kw/C.kwh*100;h-=need;s=lo;}
+  if(s<cap)s=Math.min(cap,s+h*C.kwHi/C.kwh*100);return s;}
+/* kWh used from the start of a leg to km k: flat consumption plus net climbing, with
+   ~90% drive efficiency going up and ~60% recuperation coming down */
+function legEnergy(leg,k,C){var e=C.cons/100*k;
+  if(leg.elev&&leg.elev.length>1){var g=C.mass*9.81/3.6e6;
+    for(var i=1;i<leg.elev.length;i++){var a=leg.elev[i-1],b=leg.elev[i];if(a.k>=k)break;
+      var f=b.k<=k?1:(k-a.k)/((b.k-a.k)||1),dh=(b.h-a.h)*f;e+=dh>0?g*dh/0.9:g*dh*0.6;}}
+  return e;}
+function posAt(leg,k){if(!leg.pts||!leg.pts.length)return null;return leg.pts[clamp(Math.round(k),0,leg.pts.length-1)];}
+
+/* ---------------- simulation: one leg, one stop at a time ---------------- */
+function driveSim(st,leg,drv,C){
+  var s=clone(st),soc0=st.soc,n=Math.max(1,Math.ceil(leg.durH*12)),dt=leg.durH/n,out=[];
+  if(s.drv!==drv)s.cont=0; s.drv=drv;
+  for(var j=0;j<n;j++){
+    var tm=s.t+dt*1.8e6,k=(j+.5)/n*leg.km,p=posAt(leg,k)||[0,0],dark=isDark(p[0],p[1],tm),asl=kidAsleep(tm,C);
+    var da=dark?'drive-night':'drive-day',pa=asl?'car-sleep':'kid-duty';
+    if(drv==='G'){s.G=adv(s.G,da,dt);s.B=adv(s.B,pa,dt);}else{s.B=adv(s.B,da,dt);s.G=adv(s.G,pa,dt);}
+    s.K=kadv(s.K,asl?'asleep':'awake-car',dt); s.seat=asl?0:s.seat+dt; s.cont+=dt;
+    s.t+=dt*3.6e6; var ke=(j+1)/n*leg.km; s.soc=soc0-legEnergy(leg,ke,C)/C.kwh*100;
+    out.push({k:ke,t:s.t,soc:s.soc,dm:mindOf(s,drv),pm:mindOf(s,drv==='G'?'B':'G'),asl:asl,dark:dark,seat:s.seat,cont:s.cont,h:hod(tm)});}
+  return {end:s,samples:out};}
+
+function nightHours(t0,t1,C){var n=0;for(var t=t0;t<t1;t+=6e5){var h=hod(t);if(h>=C.bed||h<C.wake)n+=1/6;}return n;}
+function nextWake(t,C){var d=new Date(t);d.setHours(Math.floor(C.wake),Math.round((C.wake%1)*60),0,0);
+  if(d.getTime()<=t)d.setDate(d.getDate()+1);return d.getTime();}
+
+function stopSim(arr,stop,nextDrv,C){
+  var s=clone(arr),info={},h=0,lat=stop.lat,lon=stop.lon;
+  if(stop.type==='via'){s.drv=nextDrv;return {s:s,h:0,info:info};}
+  if(stop.type==='hotel'){
+    var ah=hod(s.t),daytime=ah>=C.wake+1&&ah<C.bed-3;
+    h=stop.dur?stop.dur/60:(daytime?8:(nextWake(s.t,C)+75*6e4-s.t)/3.6e6);
+    var t1=s.t+h*3.6e6,nightH=nightHours(s.t,t1,C);
+    info.nightH=nightH; info.night=nightH>=6;
+    if(info.night){s.G=[88,90];s.B=[88,90];s.K=[95,95];}
+    else{ // a daytime room: the kid is up for most of it, so you take turns
+      var n=Math.max(1,Math.round(h*12)),dt=h/n;
+      for(var j=0;j<n;j++){var tm=s.t+j*dt*3.6e6,asl=kidAsleep(tm,C),first=j<n/2;
+        s.G=adv(s.G,asl||first?'car-sleep':'kid-duty',dt);s.B=adv(s.B,asl||!first?'car-sleep':'kid-duty',dt);
+        s.K=kadv(s.K,asl?'asleep':'stop-play',dt);}}
+    if(stop.chargeTo>0)s.soc=Math.max(s.soc,stop.chargeTo);
+    s.t=t1;s.seat=0;s.cont=0;s.drv=nextDrv;return {s:s,h:h,info:info};}
+  if(stop.type==='border'){
+    h=(stop.dur||45)/60;var n2=Math.max(1,Math.round(h*12)),dt2=h/n2,d=s.drv;
+    for(var j2=0;j2<n2;j2++){var tm2=s.t+(j2+.5)*dt2*3.6e6,asl2=kidAsleep(tm2,C),da=isDark(lat,lon,tm2)?'drive-night':'drive-day',
+        pa=asl2?'car-sleep':'kid-duty';
+      if(d==='G'){s.G=adv(s.G,da,dt2);s.B=adv(s.B,pa,dt2);}else{s.B=adv(s.B,da,dt2);s.G=adv(s.G,pa,dt2);}
+      s.K=kadv(s.K,asl2?'asleep':'awake-car',dt2);s.seat=asl2?0:s.seat+dt2;s.cont+=dt2;}
+    s.t+=h*3.6e6;s.drv=nextDrv;if(nextDrv!==d)s.cont=0;return {s:s,h:h,info:info};}
+  // charge or break
+  var target=stop.type==='charge'?(stop.chargeTo||C.chTo):0,need=target>s.soc?chargeH(s.soc,target,C):0;
+  h=stop.dur?stop.dur/60:(need>0?Math.max(.25,need+5/60):20/60);
+  if(need>0){s.soc=socAfter(s.soc,Math.max(0,h-5/60),target,C);info.charged=[arr.soc,s.soc];}
+  var n3=Math.max(1,Math.round(h*12)),dt3=h/n3,other=nextDrv==='G'?'B':'G';
+  for(var j3=0;j3<n3;j3++){var tm3=s.t+(j3+.5)*dt3*3.6e6,asl3=kidAsleep(tm3,C),ka=asl3?'car-sleep':'kid-duty';
+    if(nextDrv==='G'){s.G=adv(s.G,'stop-break',dt3);s.B=adv(s.B,ka,dt3);}else{s.B=adv(s.B,'stop-break',dt3);s.G=adv(s.G,ka,dt3);}
+    s.K=kadv(s.K,asl3?'asleep':'stop-play',dt3);if(!asl3)s.seat=0;}
+  s.t+=h*3.6e6;if(h>=.25)s.cont=0;s.drv=nextDrv;return {s:s,h:h,info:info};}
+
+function chooseDriver(s,stop,leg,C,stopH){
+  if(stop.drv==='G'||stop.drv==='B')return stop.drv;
+  var t0=s.t+(stopH||0)*3.6e6;
+  if(leg&&leg.durH){var a0=kidAsleep(t0,C);
+    if(!a0)for(var x=0;x<leg.durH;x+=1/6)if(kidAsleep(t0+x*3.6e6,C))return 'G'; // driver B settles the kid, so A drives
+  }
+  return s.G[1]>=s.B[1]?'G':'B';}
+
+function legOf(i){var a=T.stops[i],b=T.stops[i+1];return a&&b?CACHE[lk(a,b)]:null;}
+function lk(a,b){return a.lat.toFixed(5)+','+a.lon.toFixed(5)+'>'+b.lat.toFixed(5)+','+b.lon.toFixed(5);}
+
+function recompute(){
+  var C=cfg(),st=null;
+  Object.keys(CACHE).forEach(function(k){var l=CACHE[k];if(l.status==='ok')l.durH=l.osrmH*C.pace;});
+  for(var i=0;i<T.stops.length;i++){
+    var stop=T.stops[i],leg=legOf(i),ok=leg&&leg.status==='ok';
+    stop._arr=null;stop._dep=null;stop._info=null;
+    if(i===0){st={t:C.dep,soc:C.soc0,G:[C.gS,C.gS],B:[C.bS,C.bS],K:[95,90],drv:'G',seat:0,cont:0};
+      st.drv=chooseDriver(st,stop,ok?leg:null,C);stop._dep=clone(st);}
+    else{if(!st)break;stop._arr=clone(st);
+      var nd=chooseDriver(st,stop,ok?leg:null,C,stopSim(st,stop,'G',C).h),r=stopSim(st,stop,nd,C);
+      stop._info=r.info;stop._h=r.h;st=r.s;stop._dep=clone(st);}
+    if(i===T.stops.length-1)break;
+    if(!ok){st=null;continue;}
+    var d=driveSim(st,leg,st.drv,C);leg._sim={dep:clone(st),arr:d.end,samples:d.samples,drv:st.drv};
+    st=d.end;leg._hz=hazards(i,C);}
+}
+
+/* ---------------- hazard engine: facts, not opinions ---------------- */
+function hazards(i,C){
+  var A=T.stops[i],B=T.stops[i+1],leg=legOf(i),S=leg._sim,sm=S.samples,hz=[],drv=S.drv,oth=drv==='G'?'B':'G';
+  function add(sev,text,k){hz.push({sev:sev,text:text,k:k});}
+  // battery
+  var resK=null,minSoc=100;
+  for(var j=0;j<sm.length;j++){minSoc=Math.min(minSoc,sm[j].soc);if(resK===null&&sm[j].soc<C.res)resK=sm[j].k;}
+  var fast=(leg.chargers||[]).filter(function(c){return c.dc===true;});
+  if(resK!==null){
+    var before=fast.filter(function(c){return c.k<resK-3;}),last=before[before.length-1];
+    add('high','Battery drops below '+C.res+'% at km '+Math.round(resK)+' of '+Math.round(leg.km)+
+      (minSoc<0?' and runs out before '+esc(B.name)+'.':'.')+
+      (leg.chargers?(last?' Last fast charger on OSM before then: '+esc(last.name)+' (km '+Math.round(last.k)+').':' No fast charger is mapped on OSM before then.'):(leg.chargersErr?' (The charger search failed, so retry it.)':' (Charger search still running.)')),resK);
+  }else if(S.arr.soc<C.res+8)add('med','Arrives with only '+pct(S.arr.soc)+' battery. A detour or queue eats the margin.',leg.km);
+  if((B.type==='charge'||(B.type==='hotel'&&B.chargeTo>0))&&leg.chargers){
+    var near=null;(leg.chargers||[]).forEach(function(c){var d=hav(c.lat,c.lon,B.lat,B.lon);if(d<0.8&&(!near||d<near.d))near={c:c,d:d};});
+    if(!near)add('high','No charger is mapped on OSM within 800 m of this stop. Move it onto a real station.',leg.km);
+    else if(near.c.dc!==true&&B.type==='charge')add('med','The charger here ('+esc(near.c.name)+') isn\'t tagged as fast DC on OSM. Check PlugShare first.',leg.km);}
+  // crew
+  var fk=null,ak=null,both=false;
+  sm.forEach(function(x){if(fk===null&&x.dm<C.floor){fk=x;both=x.pm<C.floor;}if(ak===null&&x.dm<C.abort)ak=x;});
+  if(ak)add('high',NAME[drv]+' hits the '+C.abort+'% abort level at km '+Math.round(ak.k)+' ('+fmt(ak.t)+').',ak.k);
+  else if(fk)add(both?'high':'med',NAME[drv]+' reaches the '+C.floor+'% swap floor at km '+Math.round(fk.k)+' ('+fmt(fk.t)+')'+
+    (both?', and '+NAME[oth]+' is under it too. Nobody is fresh enough to take over.':'. Add a stop before then and swap.'),fk.k);
+  var dm0=mindOf(S.dep,drv);if(dm0<C.floor)add('high',NAME[drv]+' starts this leg at '+pct(dm0)+' mind, already under the floor.',0);
+  if(S.arr.G[1]<C.floor&&S.arr.B[1]<C.floor)add('high','You both arrive under '+C.floor+'% (G '+pct(S.arr.G[1])+', B '+pct(S.arr.B[1])+'). This needs to be a hotel.',leg.km);
+  var st=sm.filter(function(x){return x.cont>C.stint;})[0];
+  if(st)add('med',NAME[drv]+' passes '+Math.round(C.stint*60)+' min at the wheel without a break at km '+Math.round(st.k)+'.',st.k);
+  var dk=sm.filter(function(x){return x.dark;}).length*leg.durH/sm.length,
+      lowc=sm.filter(function(x){return x.dark&&x.h>=2&&x.h<5;}).length*leg.durH/sm.length;
+  if(lowc>0.2)add('med',dur(lowc)+' of driving in the 02:00–05:00 low, when the model goes easy on you. You\'ll feel worse than the numbers say.',null);
+  else if(dk>0.3)add('info',dur(dk)+' of this leg is in the dark (night drain −7 mind/h).',null);
+  // the kid
+  var sk=sm.filter(function(x){return x.seat>C.seat;})[0];
+  if(sk)add('med',KID+' has been awake in the seat for '+Math.round(C.seat*60)+' min by km '+Math.round(sk.k)+'. That\'s meltdown territory. Plan a stop where '+KID+' can run.',sk.k);
+  var fa=null;for(var j2=1;j2<sm.length;j2++)if(sm[j2].asl&&!sm[j2-1].asl){fa=sm[j2];break;}
+  if(!fa&&sm.length&&sm[0].asl&&!kidAsleep(S.dep.t,C))fa=sm[0];
+  if(fa&&drv==='B')add('med',KID+' falls asleep around km '+Math.round(fa.k)+' while '+NAME.B+' is driving. '+NAME.B+' is the one who settles '+KID+', so '+NAME.G+' should drive this leg.',fa.k);
+  // borders
+  var bs=leg.borders||[],ccA=A.cc,ccB=B.cc;
+  if(bs.length){bs.forEach(function(b){
+    var ext=!(SCHENGEN[ccA]&&SCHENGEN[ccB]);
+    var budget=B.type==='border'&&hav(b.lat,b.lon,B.lat,B.lon)<5;
+    if(ext&&!budget)add('med','Crosses the border at '+esc(b.name)+' (km '+Math.round(b.k)+') with no queue time planned. Add a border stop there.',b.k);
+    else if(!ext)add('info','Passes the '+esc(b.name)+' border post at km '+Math.round(b.k)+' (inside Schengen, usually no check).',b.k);});}
+  else if(ccA&&ccB&&ccA!==ccB){var ext2=!(SCHENGEN[ccA]&&SCHENGEN[ccB]);
+    add(ext2&&B.type!=='border'?'med':'info','Crosses from '+ccA.toUpperCase()+' to '+ccB.toUpperCase()+
+      (ext2?'. That\'s a checked border, and no queue time is planned.':' (inside Schengen).'),null);}
+  // terrain + weather
+  if(leg.elev&&leg.elev.length){var mx=leg.elev.reduce(function(a,b){return b.h>a.h?b:a;});
+    var mo=new Date(S.dep.t).getMonth(),winter=mo>=10||mo<=2;
+    if(mx.h>800)add(winter?'med':'info','Climbs to '+Math.round(mx.h)+' m around km '+Math.round(mx.k)+
+      (winter?'. Snow and ice are likely in winter. Check tyre and chain rules, and the pass forecast.':'.'),mx.k);}
+  if(leg.wx&&leg.wx.pts){leg.wx.pts.forEach(function(w){
+    if(w.snow>0.2)add('high','Snow forecast near km '+Math.round(w.k)+' when you pass ('+w.snow.toFixed(1)+' cm/h, '+Math.round(w.temp)+' °C).',w.k);
+    else if(w.temp<=0&&w.prec>0.1)add('high','Freezing rain or black ice risk near km '+Math.round(w.k)+' ('+Math.round(w.temp)+' °C with precipitation).',w.k);
+    else if(w.temp<=-5)add('info',Math.round(w.temp)+' °C near km '+Math.round(w.k)+'. Expect more consumption than your winter figure.',w.k);});}
+  // hotel placement
+  if(B.type==='hotel'&&B._info&&!B._info.night)add('high','This hotel stay falls in the daytime ('+dur(B._info.nightH||0)+
+    ' of '+KID+'\'s night inside it). You won\'t get a real night\'s sleep. The model only resets you on a night stay.',leg.km);
+  if(A.type==='via'&&i>0&&A._arr&&A._arr.drv!==drv)add('med','The driver changes at a pass-through point. Make it a real stop.',0);
+  var rank={high:0,med:1,info:2};hz.sort(function(a,b){return rank[a.sev]-rank[b.sev];});
+  return hz;}
+
+/* ---------------- range from a point ---------------- */
+/* How far could you go from this state? Battery: to the reserve with no charging. Crew: keep
+   driving and swap whenever the driver hits the floor, charging when the battery needs it, until
+   neither of you is above the floor. The kid's limit is reported, not enforced. */
+function rangeCalc(s0,lat,lon,v,C){
+  var bat=Math.max(0,(s0.soc-C.res)/100*C.kwh/(C.cons/100));
+  var s=clone(s0),km=0,el=0,dt=1/12,charges=0,kidKm=null,ended='';
+  for(var g=0;g<36*12;g++){
+    var d=s.drv,o=d==='G'?'B':'G';
+    if(mindOf(s,d)<C.floor){if(mindOf(s,o)>=C.floor){s.drv=o;s.cont=0;continue;}ended='both';break;}
+    if(s.soc<=C.res){var ch=chargeH(s.soc,C.chTo,C)+5/60,n=Math.max(1,Math.round(ch*12));
+      for(var j=0;j<n;j++){var ta=s.t+j*dt*3.6e6,a=kidAsleep(ta,C),od=s.drv==='G'?'B':'G';
+        s[s.drv]=adv(s[s.drv],'stop-break',ch/n);s[od]=adv(s[od],a?'car-sleep':'kid-duty',ch/n);s.K=kadv(s.K,a?'asleep':'stop-play',ch/n);}
+      s.soc=C.chTo;s.t+=ch*3.6e6;el+=ch;charges++;s.seat=0;continue;}
+    var tm=s.t+dt*1.8e6,asl=kidAsleep(tm,C),da=isDark(lat,lon,tm)?'drive-night':'drive-day';
+    s[d]=adv(s[d],da,dt);s[o]=adv(s[o],asl?'car-sleep':'kid-duty',dt);s.K=kadv(s.K,asl?'asleep':'awake-car',dt);
+    s.seat=asl?0:s.seat+dt;if(kidKm===null&&s.seat>C.seat)kidKm=km;
+    km+=v*dt;s.soc-=v*dt*C.cons/100/C.kwh*100;s.t+=dt*3.6e6;el+=dt;}
+  if(!ended)ended='36h';
+  return {bat:bat,crew:km,crewT:s.t,charges:charges,kidKm:kidKm,ended:ended,el:el};}
+
+var RINGS=null;
+function drawRange(lat,lon,s0,label,v){
+  var C=cfg(),r=rangeCalc(s0,lat,lon,v||90,C);
+  if(!RINGS)RINGS=L.layerGroup().addTo(map);RINGS.clearLayers();
+  var center=L.circleMarker([lat,lon],{radius:5,color:'#111',weight:2,fillColor:'#fff',fillOpacity:1}).addTo(RINGS);
+  var reach=Math.min(r.bat,r.crew);
+  var html='<div class="rng"><b>From '+esc(label)+'</b> · '+fmt(s0.t)+'<br>'+
+    'Battery '+pct(s0.soc)+' · '+esc(NAME.G)+' '+pct(s0.G[1])+' · '+esc(NAME.B)+' '+pct(s0.B[1])+' mind<br>'+
+    '<span class="k" style="background:#1f9d6a"></span><b>'+Math.round(r.bat)+' km</b> on this charge (down to '+C.res+'%)<br>'+
+    '<span class="k" style="background:#7a4fc4"></span><b>'+Math.round(r.crew)+' km</b> before you\'re both under '+C.floor+'%'+
+    (r.ended==='36h'?' (still fine after 36 h)':', about '+fmt(r.crewT))+
+    (r.charges?', with '+r.charges+' charge stop'+(r.charges>1?'s':'')+' assumed':'')+'<br>'+
+    (r.kidKm!==null?esc(KID)+' needs out of the seat after about <b>'+Math.round(r.kidKm)+' km</b><br>':'')+
+    '<span class="mute small">Rings follow road distance (OSRM), measured at '+Math.round(v||90)+' km/h. Flat terrain assumed.</span></div>';
+  center.bindPopup(html).openPopup();
+  var rings=[{km:r.bat,col:'#1f9d6a'},{km:r.crew,col:'#7a4fc4'}].filter(function(x){return x.km>5;});
+  rings.forEach(function(x){x.layer=L.circle([lat,lon],{radius:x.km/1.25*1000,color:x.col,weight:2,dashArray:'6 6',fill:false}).addTo(RINGS);});
+  roadRings(lat,lon,rings);
+  return r;}
+/* turn a straight-line circle into a road-distance outline: sample 24 bearings, ask OSRM
+   for the road distance to each, and scale each spoke so the road distance matches */
+function roadRings(lat,lon,rings){
+  if(!rings.length)return;
+  var N=24,dests=[];
+  rings.forEach(function(x){var r0=x.km/1.25;x.r0=r0;x.idx=dests.length;
+    for(var b=0;b<N;b++)dests.push(dest(lat,lon,r0,b*360/N));});
+  var coords=[[lat,lon]].concat(dests).map(function(p){return p[1].toFixed(5)+','+p[0].toFixed(5);}).join(';');
+  fetch('https://router.project-osrm.org/table/v1/driving/'+coords+'?sources=0&annotations=distance')
+    .then(function(r){return r.json();}).then(function(j){
+      if(j.code!=='Ok')return;var D=j.distances[0];
+      rings.forEach(function(x){var poly=[];
+        for(var b=0;b<N;b++){var d=D[1+x.idx+b];var f=(d&&d>1000)?clamp(x.km*1000/d,0.35,1.15):0.8;
+          poly.push(dest(lat,lon,x.r0*f,b*360/N));}
+        if(x.layer)RINGS.removeLayer(x.layer);
+        L.polygon(poly,{color:x.col,weight:2.5,fillColor:x.col,fillOpacity:.06,smoothFactor:2}).addTo(RINGS);});
+    }).catch(function(){});}
+function dest(lat,lon,km,brg){var r=Math.PI/180,d=km/6371,b=brg*r,a=lat*r,
+  la=Math.asin(Math.sin(a)*Math.cos(d)+Math.cos(a)*Math.sin(d)*Math.cos(b)),
+  lo=lon*r+Math.atan2(Math.sin(b)*Math.sin(d)*Math.cos(a),Math.cos(d)-Math.sin(a)*Math.sin(la));
+  return [la/r,lo/r];}
+
+/* ---------------- data sources ---------------- */
+var nomQ=Promise.resolve();
+function nominatim(url){var p=nomQ.then(function(){return fetch(url).then(function(r){if(!r.ok)throw new Error('Nominatim '+r.status);return r.json();});});
+  nomQ=p.catch(function(){}).then(function(){return new Promise(function(r){setTimeout(r,1100);});});return p;}
+/* a click on a services area or charger should be named after it; anywhere else, after the town */
+function reverse(lat,lon){return nominatim('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=17&accept-language=en&lat='+lat+'&lon='+lon)
+  .then(function(j){var a=j.address||{},town=a.city||a.town||a.village||a.municipality||a.county||'',
+      poi=((/^(amenity|tourism|shop|leisure)$/.test(j.category||'')||(j.category==='highway'&&/^(services|rest_area)$/.test(j.type||'')))&&j.name)?j.name:'';
+    return {name:poi?(town&&poi.indexOf(town)<0?poi+' · '+town:poi):(town||j.name||(j.display_name||'').split(',')[0]),cc:(a.country_code||'').toLowerCase()};});}
+function osrm(a,b){return fetch('https://router.project-osrm.org/route/v1/driving/'+a.lon.toFixed(5)+','+a.lat.toFixed(5)+';'+
+    b.lon.toFixed(5)+','+b.lat.toFixed(5)+'?overview=full&geometries=geojson').then(function(r){return r.json();}).then(function(j){
+    if(j.code!=='Ok')throw new Error(j.message||j.code);var rt=j.routes[0],c=rt.geometry.coordinates,pts=[[c[0][1],c[0][0]]],cum=0,next=1;
+    for(var i=1;i<c.length;i++){var p=c[i-1],q=c[i],d=hav(p[1],p[0],q[1],q[0]);
+      while(cum+d>=next){var f=(next-cum)/(d||1);pts.push([p[1]+(q[1]-p[1])*f,p[0]+(q[0]-p[0])*f]);next++;}cum+=d;}
+    pts.push([c[c.length-1][1],c[c.length-1][0]]);
+    return {km:rt.distance/1000,h:rt.duration/3600,pts:pts};});}
+/* primary, the mirrors, then the primary once more; a busy server (429/5xx) is skipped at once */
+function overpass(q){var order=[0,1,2,0],i=0,last='';
+  function go(){var url=OVERPASS[order[i]],ac=new AbortController(),tm=setTimeout(function(){ac.abort();},i===order.length-1?40000:20000);
+    return fetch(url,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q),signal:ac.signal})
+      .then(function(r){clearTimeout(tm);if(!r.ok)throw new Error(r.status===429||r.status>=500?'the OSM servers are busy':'HTTP '+r.status);
+        return r.text();}).then(function(tx){if(tx.charAt(0)!=='{')throw new Error('the OSM server sent an error page');return JSON.parse(tx);})
+      .catch(function(e){clearTimeout(tm);last=e.name==='AbortError'?'no answer in time':(e.message||'no answer');
+        if(++i<order.length)return new Promise(function(r){setTimeout(r,1500);}).then(go);throw new Error(last);});}
+  return go();}
+function nearestK(leg,lat,lon){var best=0,bd=1e9,step=leg.pts.length>600?2:1;
+  for(var k=0;k<leg.pts.length;k+=step){var p=leg.pts[k],d=(p[0]-lat)*(p[0]-lat)+(p[1]-lon)*(p[1]-lon);if(d<bd){bd=d;best=k;}}return best;}
+function isDC(t){
+  for(var k in t){if(/^socket:(type2_combo|ccs|chademo)/.test(k))return true;}
+  var pw=String(t['charging_station:output']||t.maxpower||t['socket:type2:output']||'');var m=pw.match(/(\d+(\.\d+)?)\s*kW/i);
+  if(m)return parseFloat(m[1])>=50?true:false;
+  if(t['socket:type2']&&!pw)return null;return null;}
+/* Bounding boxes along the road are cheap for Overpass (an "around" on a long polyline is not);
+   whatever lands in a box but more than 1.5 km from the road is dropped here. */
+function nearestD(leg,lat,lon){var k=nearestK(leg,lat,lon),p=leg.pts[k];return {k:k,d:hav(p[0],p[1],lat,lon)};}
+function corridor(leg){
+  var n=Math.max(2,Math.ceil(leg.km/45)),boxes=[];
+  for(var i=0;i<n;i++){var a=Math.floor(i*leg.pts.length/n),z=Math.min(leg.pts.length,Math.floor((i+1)*leg.pts.length/n)+1),
+      la0=90,la1=-90,lo0=180,lo1=-180;
+    for(var k=a;k<z;k++){var p=leg.pts[k];la0=Math.min(la0,p[0]);la1=Math.max(la1,p[0]);lo0=Math.min(lo0,p[1]);lo1=Math.max(lo1,p[1]);}
+    var dla=0.015,dlo=0.015/Math.max(0.3,Math.cos((la0+la1)/2*Math.PI/180));
+    boxes.push([la0-dla,lo0-dlo,la1+dla,lo1+dlo].map(function(x){return x.toFixed(4);}).join(','));}
+  var q='[out:json][timeout:40];('+boxes.map(function(b){return 'nwr["amenity"="charging_station"]('+b+');node["barrier"="border_control"]('+b+');';}).join('')+');out center tags;';
+  leg.chargersErr=null;
+  return overpass(q).then(function(j){
+    var ch=[],bo=[];
+    (j.elements||[]).forEach(function(el){var lat=el.lat!=null?el.lat:(el.center&&el.center.lat),lon=el.lon!=null?el.lon:(el.center&&el.center.lon);
+      if(lat==null)return;var t=el.tags||{};if(nearestD(leg,lat,lon).d>1.5)return;
+      if(t.barrier==='border_control'){if(bo.some(function(b){return hav(b.lat,b.lon,lat,lon)<3;}))return;
+        bo.push({lat:lat,lon:lon,name:t.name||t['name:en']||'border control',k:nearestK(leg,lat,lon)});return;}
+      var dc=isDC(t),pw=t['charging_station:output']||t.maxpower||'';
+      ch.push({lat:lat,lon:lon,k:nearestK(leg,lat,lon),dc:dc,name:t.name||t.operator||t.brand||'charger',op:t.operator||t.brand||'',pw:pw});});
+    ch.sort(function(a,b){return a.k-b.k;});bo.sort(function(a,b){return a.k-b.k;});
+    leg.chargers=ch;leg.borders=bo;}).catch(function(e){leg.chargersErr=e.message||'no answer';});}
+function elevation(leg){
+  var n=clamp(Math.round(leg.km/5),10,100),ks=[];for(var i=0;i<n;i++)ks.push(Math.round(i*(leg.pts.length-1)/(n-1)));
+  var la=ks.map(function(k){return leg.pts[k][0].toFixed(4);}).join(','),lo=ks.map(function(k){return leg.pts[k][1].toFixed(4);}).join(',');
+  return fetch('https://api.open-meteo.com/v1/elevation?latitude='+la+'&longitude='+lo).then(function(r){return r.json();}).then(function(j){
+    if(!j.elevation)throw new Error('no elevation');leg.elev=ks.map(function(k,i){return {k:k,h:j.elevation[i]};});}).catch(function(){});}
+function weather(leg){
+  var S=leg._sim;if(!S)return Promise.resolve();
+  var now=Date.now();if(S.arr.t>now+15*864e5){leg.wx={none:'No forecast yet. It opens about 16 days before you pass.'};return Promise.resolve();}
+  if(S.arr.t<now-3600e3){leg.wx={none:'This leg is in the past.'};return Promise.resolve();}
+  var fr=[0,.25,.5,.75,1],pts=fr.map(function(f){var k=f*leg.km,p=posAt(leg,k);return {k:k,lat:p[0],lon:p[1],t:S.dep.t+f*(S.arr.t-S.dep.t)};});
+  var d0=new Date(S.dep.t).toISOString().slice(0,10),d1=new Date(S.arr.t).toISOString().slice(0,10);
+  return fetch('https://api.open-meteo.com/v1/forecast?latitude='+pts.map(function(p){return p.lat.toFixed(3);}).join(',')+
+    '&longitude='+pts.map(function(p){return p.lon.toFixed(3);}).join(',')+'&hourly=temperature_2m,snowfall,precipitation&timezone=GMT&start_date='+d0+'&end_date='+d1)
+    .then(function(r){return r.json();}).then(function(j){var arr=Array.isArray(j)?j:[j];
+      leg.wx={pts:pts.map(function(p,i){var h=arr[i]&&arr[i].hourly;if(!h)return null;var best=0,bd=1e18;
+        h.time.forEach(function(tt,x){var d=Math.abs(Date.parse(tt+'Z')-p.t);if(d<bd){bd=d;best=x;}});
+        return {k:p.k,temp:h.temperature_2m[best],snow:h.snowfall[best]||0,prec:h.precipitation[best]||0};}).filter(Boolean),at:Date.now()};})
+    .catch(function(){leg.wx={none:'Forecast service didn\'t answer.'};});}
+
+/* ---------------- fetching a leg: only the new one, never the whole trip ---------------- */
+function ensureLegs(){for(var i=0;i<T.stops.length-1;i++){var a=T.stops[i],b=T.stops[i+1],k=lk(a,b),l=CACHE[k];
+  if(!l)fetchLeg(k,a,b);
+  else if(l.status==='ok'&&!l.chargers&&!l._busy){ // restored leg whose charger search never finished
+    l._busy=1;(function(l){Promise.all([corridor(l),l.elev?null:elevation(l)]).then(function(){l._busy=0;recompute();render();save();});})(l);}}}
+function fetchLeg(key,a,b){
+  var leg={key:key,status:'loading',agent:null};CACHE[key]=leg;render();
+  osrm(a,b).then(function(r){leg.km=r.km;leg.osrmH=r.h;leg.pts=r.pts;leg.status='ok';
+    recompute();render();leg._busy=1;
+    return Promise.all([corridor(leg),elevation(leg)]).then(function(){recompute();return weather(leg);});
+  }).then(function(){if(leg.status!=='ok')return;leg._busy=0;recompute();render();save();
+    if($('aAuto').checked)brief(key);})
+  .catch(function(e){leg.status='err';leg.err=e.message||'routing failed';render();});}
+
+/* ---------------- the hazard agent ---------------- */
+function sys(){return 'You are the hazard officer for ONE leg of a family road trip in an electric car (VW ID.7), driven by two adults, '+
+ NAME.G+' and '+NAME.B+', with their small child '+KID+'. You receive the fact sheet the trip engine computed for this leg. The engine has '+
+ 'already done all the arithmetic: do not recompute numbers, and never invent places, chargers, border posts, distances or '+
+ 'coordinates. Only name places that appear in the JSON. The family\'s rules: the driver hands over when their mind battery '+
+ 'reaches 40%; if both adults are below 35%, they stop at a hotel; '+NAME.B+' settles '+KID+' whenever the child falls asleep, so '+NAME.B+' should not '+
+ 'be at the wheel then; night stints stay at or under about 2.5 h.\n'+
+ 'Write the briefing as at most 5 lines starting with "- ", most serious first. Each line says what the hazard is, where or when '+
+ '(km into the leg, clock time), and the concrete fix (for example: charge at a named charger from the list, swap at km X, add a '+
+ 'border stop). Finish with one line: "Verdict: go", "Verdict: go with changes" or "Verdict: don\'t". If you add general knowledge '+
+ 'that is not in the JSON (winter tyre rules, holiday border queues), mark it "(general, verify)". No preamble, no headings, '+
+ 'under 110 words. If the leg is genuinely fine, say so in one line and give the verdict.';}
+function facts(key){
+  var i=-1;for(var x=0;x<T.stops.length-1;x++)if(lk(T.stops[x],T.stops[x+1])===key)i=x;if(i<0)return null;
+  var A=T.stops[i],B=T.stops[i+1],leg=CACHE[key],S=leg._sim,C=cfg(),sm=S.samples,drv=S.drv,oth=drv==='G'?'B':'G';
+  var fk=sm.filter(function(s){return s.dm<C.floor;})[0],ak=sm.filter(function(s){return s.dm<C.abort;})[0],
+      rk=sm.filter(function(s){return s.soc<C.res;})[0],fa=null;
+  for(var j=1;j<sm.length;j++)if(sm[j].asl&&!sm[j-1].asl){fa=sm[j];break;}
+  var fast=(leg.chargers||[]).filter(function(c){return c.dc===true;});
+  if(fast.length>14){var keep=[],stp=fast.length/14;for(var q=0;q<14;q++)keep.push(fast[Math.floor(q*stp)]);fast=keep;}
+  var dest=null;(leg.chargers||[]).forEach(function(c){var d=hav(c.lat,c.lon,B.lat,B.lon);if(d<0.8&&(!dest||d<dest.d))dest={name:c.name,dc:c.dc,d:d};});
+  var mx=leg.elev&&leg.elev.length?leg.elev.reduce(function(a,b){return b.h>a.h?b:a;}):null;
+  return {leg:{number:i+1,from:A.name,to:B.name,destination_stop_type:B.type,km:Math.round(leg.km),drive_time:dur(leg.durH),
+      depart:fmt(S.dep.t),arrive:fmt(S.arr.t),driver:NAME[drv],passenger:NAME[oth],countries:[A.cc,B.cc],
+      dark_hours:+(sm.filter(function(s){return s.dark;}).length*leg.durH/sm.length).toFixed(1),
+      highest_point_m:mx?Math.round(mx.h):'unknown',highest_point_km:mx?mx.k:null,
+      border_posts_on_route:(leg.borders||[]).map(function(b){return {name:b.name,km:b.k};})},
+    battery:{depart_pct:Math.round(S.dep.soc),arrive_pct:Math.round(S.arr.soc),reserve_pct:C.res,
+      below_reserve_at_km:rk?Math.round(rk.k):null,usable_kwh:C.kwh,winter_consumption_kwh_per_100km:C.cons},
+    crew:{driver_mind_depart:Math.round(mindOf(S.dep,drv)),driver_mind_arrive:Math.round(mindOf(S.arr,drv)),
+      passenger_mind_arrive:Math.round(mindOf(S.arr,oth)),driver_below_40_at:fk?{km:Math.round(fk.k),time:fmt(fk.t)}:null,
+      driver_below_35_at:ak?{km:Math.round(ak.k),time:fmt(ak.t)}:null},
+    alper:{asleep_at_depart:kidAsleep(S.dep.t,C),asleep_at_arrive:kidAsleep(S.arr.t,C),falls_asleep_at_km:fa?Math.round(fa.k):null,
+      longest_awake_in_seat_min:Math.round(Math.max.apply(null,sm.map(function(s){return s.seat;}))*60),seat_limit_min:Math.round(C.seat*60)},
+    charger_search:leg.chargers?'done (OpenStreetMap, within 1.5 km of the road)':(leg.chargersErr?'FAILED, charger list unknown':'still running, charger list unknown'),
+    fast_chargers_on_route_osm:fast.map(function(c){return {name:c.name,km:c.k,power:c.pw||'unknown'};}),
+    other_chargers_power_unknown:(leg.chargers||[]).filter(function(c){return c.dc!==true;}).length,
+    charger_within_800m_of_destination:dest?{name:dest.name,fast_dc:dest.dc}:null,
+    weather:leg.wx&&leg.wx.pts?leg.wx.pts.map(function(w){return {km:Math.round(w.k),temp_c:w.temp,snow_cm_h:w.snow,precip_mm_h:w.prec};}):(leg.wx&&leg.wx.none)||'unknown',
+    engine_hazards:(leg._hz||[]).map(function(h){return h.sev+': '+h.text.replace(/<[^>]+>/g,'');})};}
+function sig(f){return JSON.stringify([f.leg.depart,f.leg.driver,f.battery.arrive_pct,f.crew.driver_mind_arrive,f.leg.to,f.engine_hazards.length]);}
+var SDK=null;
+function sdk(){if(!SDK)SDK=import(SDK_URL).then(function(m){return m.default||m.Anthropic;});return SDK;}
+function key(){return ($('aKey').value||'').trim();}
+function brief(k){
+  var leg=CACHE[k];if(!leg||leg.status!=='ok'||!leg._sim)return;
+  var f=facts(k);if(!f)return;
+  if(!key()){leg.agent={state:'nokey'};render();return;}
+  if(leg.agent&&leg.agent.stream)try{leg.agent.stream.abort();}catch(e){}
+  var model=$('aModel').value;leg.agent={state:'run',text:'',sig:sig(f),model:model};render();
+  sdk().then(function(Anthropic){
+    var client=new Anthropic({apiKey:key(),dangerouslyAllowBrowser:true});
+    var p={model:model,max_tokens:4000,output_config:{effort:'low'},system:sys(),
+      messages:[{role:'user',content:JSON.stringify(f)}]};
+    var stream;
+    if(model==='claude-haiku-5-5')stream=client.messages.stream(p);       // no server-side fallback on Haiku
+    else{p.betas=['server-side-fallback-2026-07-01'];p.fallbacks='default';stream=client.beta.messages.stream(p);}
+    leg.agent.stream=stream;
+    stream.on('text',function(d){leg.agent.text+=d;paintAgent(k);});
+    return stream.finalMessage().then(function(msg){
+      leg.agent.stream=null;
+      if(msg.stop_reason==='refusal'){leg.agent.state='err';leg.agent.err='The model declined this one. The computed hazards above still stand.';}
+      else{leg.agent.state='done';if(!leg.agent.text){msg.content.forEach(function(b){if(b.type==='text')leg.agent.text+=b.text;});}}
+      render();save();});
+  }).catch(function(e){var A=null;try{A=e&&e.constructor;}catch(x){}
+    leg.agent.stream=null;leg.agent.state='err';
+    var m=e&&e.status===401?'API key rejected.':e&&e.status===429?'Rate limited. Try again in a minute.':
+      (e&&e.name==='APIUserAbortError')?'Stopped.':(e&&e.message)||'Agent call failed.';
+    leg.agent.err=m;render();});}
+
+/* ---------------- map ---------------- */
+var map=L.map('map',{zoomControl:true}).setView([45.2,17.5],5);
+var base={'OpenStreetMap':L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}),
+  'Esri streets':L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+  {maxZoom:19,attribution:'Tiles &copy; Esri &mdash; Esri, HERE, Garmin, &copy; OpenStreetMap contributors'})};
+base.OpenStreetMap.addTo(map);
+// opened straight from disk, OSM's tile servers may refuse (no referrer): fall back once to Esri
+var tileErr=0;base.OpenStreetMap.on('tileerror',function(){if(++tileErr===4&&map.hasLayer(base.OpenStreetMap)){
+  map.removeLayer(base.OpenStreetMap);base['Esri streets'].addTo(map);}});
+var LR=L.layerGroup().addTo(map),LS=L.layerGroup().addTo(map),LC=L.layerGroup(),LH=L.layerGroup().addTo(map);
+L.control.layers(base,{'Route':LR,'Stops':LS,'Chargers on the route':LC,'Hazards':LH}).addTo(map);
+var COL={G:{d:'#2f6fb3',n:'#5b3fa0'},B:{d:'#d9822b',n:'#c0392b'}};
+
+map.on('click',function(e){
+  var lat=e.latlng.lat,lon=e.latlng.lng,div=document.createElement('div');div.className='pop';
+  if(!T.stops.length){div.innerHTML='<b>Start here?</b><div class="row"><button class="pri" data-a="start">Set as start</button></div>';}
+  else{var n=T.stops.length+1;
+    div.innerHTML='<b>Stop '+n+'</b> <span class="mute">'+lat.toFixed(3)+', '+lon.toFixed(3)+'</span>'+
+    '<div class="row"><select data-k="type"><option value="charge">⚡ charge</option><option value="break">☕ break / meal</option>'+
+    '<option value="via">→ pass through</option><option value="border">🛂 border</option><option value="hotel">🏨 hotel</option></select>'+
+    '<button class="pri" data-a="add">Add as next stop</button></div>'+
+    '<div class="row"><button data-a="range">◎ How far from here?</button></div>'+
+    '<div class="small mute" style="margin-top:4px">Range shows how far you could still go if you drove here next.</div>';}
+  div.addEventListener('click',function(ev){var a=ev.target.getAttribute('data-a');if(!a)return;
+    if(a==='start'){addStop(lat,lon,'start');map.closePopup();}
+    if(a==='add'){addStop(lat,lon,div.querySelector('[data-k=type]').value);map.closePopup();}
+    if(a==='range'){map.closePopup();rangeVia(lat,lon);}});
+  L.popup().setLatLng(e.latlng).setContent(div).openOn(map);});
+
+function rangeVia(lat,lon){
+  var last=T.stops[T.stops.length-1];if(!last||!last._dep){return;}
+  var tmp={lat:lat,lon:lon};
+  osrm(last,tmp).then(function(r){var C=cfg(),leg={km:r.km,osrmH:r.h,durH:r.h*C.pace,pts:r.pts};
+    var d=driveSim(last._dep,leg,last._dep.drv,C);
+    drawRange(lat,lon,d.end,'here, if you drive here next ('+Math.round(r.km)+' km, arrive '+fmt(d.end.t)+')',r.km/leg.durH);})
+  .catch(function(){alert('Could not route to that point.');});}
+
+function addStop(lat,lon,type){
+  var C=cfg(),s={id:SEQ++,lat:lat,lon:lon,name:type==='start'?'Start':'Stop '+(T.stops.length+1),cc:'',type:type,
+    dur:null,chargeTo:type==='charge'?C.chTo:0,drv:'auto'};
+  T.stops.push(s);reverse(lat,lon).then(function(g){if(g.name)s.name=g.name;s.cc=g.cc;recompute();render();save();})
+    .catch(function(){});
+  ensureLegs();recompute();render();save();}
+
+function drawMap(){
+  LR.clearLayers();LS.clearLayers();LC.clearLayers();LH.clearLayers();
+  T.stops.forEach(function(s,i){
+    var ic=L.divIcon({className:'',html:'<div class="lbl" style="width:24px;height:24px">'+(i+1)+'</div>',iconSize:[24,24],iconAnchor:[12,12]});
+    var m=L.marker([s.lat,s.lon],{icon:ic,title:s.name}).addTo(LS);
+    m.on('click',function(){var st=s._dep||s._arr;if(!st)return;
+      var nx=legOf(i),v=nx&&nx.durH?nx.km/nx.durH:90;drawRange(s.lat,s.lon,st,s.name+(s._dep?' (leaving)':''),v);});});
+  for(var i=0;i<T.stops.length-1;i++){var leg=legOf(i);if(!leg||leg.status!=='ok')continue;
+    var S=leg._sim,sm=S?S.samples:[],c=COL[S?S.drv:'G'],k0=0;
+    if(!sm.length){L.polyline(leg.pts,{color:'#888',weight:4}).addTo(LR);continue;}
+    var cur=sm[0].dark;
+    for(var j=1;j<=sm.length;j++){if(j===sm.length||sm[j].dark!==cur){var k1=Math.round(sm[j-1].k);
+        L.polyline(leg.pts.slice(k0,k1+1),{color:cur?c.n:c.d,weight:5,opacity:.9}).addTo(LR);k0=k1;if(j<sm.length)cur=sm[j].dark;}}
+    (leg.chargers||[]).forEach(function(ch){L.circleMarker([ch.lat,ch.lon],{radius:ch.dc===true?4:3,color:ch.dc===true?'#1f9d6a':'#8a9399',
+      weight:1,fillOpacity:.8}).bindTooltip(esc(ch.name)+(ch.pw?' · '+esc(ch.pw):'')+(ch.dc===true?' · fast DC':' · power unknown')).addTo(LC);});
+    (leg._hz||[]).forEach(function(h){if(h.k==null||h.sev==='info')return;var p=posAt(leg,h.k);if(!p)return;
+      L.marker(p,{icon:L.divIcon({className:'hzicon',html:h.sev==='high'?'⛔':'⚠️',iconSize:[16,16]})})
+        .bindTooltip(h.text.replace(/<[^>]+>/g,'')).addTo(LH);});}}
+
+/* ---------------- side panel ---------------- */
+function stateLine(s,C){if(!s)return '';
+  function m(x){return '<b class="'+(x<C.abort?'bad':x<C.floor?'warn':'')+'">'+pct(x)+'</b>';}
+  return '<span>🔋 <b class="'+(s.soc<C.res?'bad':s.soc<C.res+8?'warn':'')+'">'+pct(s.soc)+'</b></span>'+
+    '<span>'+esc(NAME.G)+' '+m(s.G[1])+'</span><span>'+esc(NAME.B)+' '+m(s.B[1])+'</span>'+
+    '<span>'+esc(KID)+' '+(kidAsleep(s.t,C)?'😴':'⚡'+pct(s.K[0])+' · mood '+pct(s.K[1]))+'</span>';}
+function render(){
+  var C=cfg(),h='';
+  T.stops.forEach(function(s,i){
+    var arr=s._arr,dep=s._dep,typeSel=i===0?'<span class="mute">start</span>':
+      '<select data-i="'+i+'" data-f="type">'+['charge','break','via','border','hotel'].map(function(t){
+        return '<option value="'+t+'"'+(s.type===t?' selected':'')+'>'+{charge:'⚡ charge',break:'☕ break',via:'→ pass',border:'🛂 border',hotel:'🏨 hotel'}[t]+'</option>';}).join('')+'</select>';
+    h+='<div class="card stop"><div class="hd"><span class="num">'+(i+1)+'</span><span class="nm" title="'+esc(s.name)+'">'+esc(s.name)+
+      (s.cc?' <span class="mute small">'+s.cc.toUpperCase()+'</span>':'')+'</span><button data-i="'+i+'" data-a="rng" title="How far from here?">◎</button>'+
+      (i===T.stops.length-1&&i>0?'<button data-i="'+i+'" data-a="del" title="Remove">✕</button>':'')+'</div>';
+    if(arr)h+='<div class="st"><span class="mute">arrive '+fmt(arr.t)+fmtLocal(arr.t,s.cc)+'</span>'+stateLine(arr,C)+'</div>';
+    h+='<div class="ctl">'+typeSel+
+      (i>0&&s.type!=='via'?'<label>min <input data-i="'+i+'" data-f="dur" type="number" placeholder="'+(s._h?Math.round(s._h*60):'auto')+'" value="'+(s.dur||'')+'"></label>':'')+
+      ((s.type==='charge'||s.type==='hotel')?'<label>to % <input data-i="'+i+'" data-f="chargeTo" type="number" value="'+(s.chargeTo||'')+'" placeholder="0"></label>':'')+
+      (i<T.stops.length-1?'<label>next driver <select data-i="'+i+'" data-f="drv">'+['auto','G','B'].map(function(d){
+        return '<option value="'+d+'"'+(s.drv===d?' selected':'')+'>'+(d==='auto'?'auto':NAME[d])+'</option>';}).join('')+'</select></label>':'')+'</div>';
+    if(dep&&i>0&&s.type!=='via'&&s._h)h+='<div class="st"><span class="mute">leave '+fmt(dep.t)+' · '+dur(s._h)+'</span>'+
+      (s._info&&s._info.charged?'<span>⚡ '+pct(s._info.charged[0])+' → '+pct(s._info.charged[1])+'</span>':'')+
+      (s.type==='hotel'&&s._info?(s._info.night?'<span class="good">night stay, reset</span>':'<span class="bad">daytime stay, no reset</span>'):'')+'</div>';
+    h+='</div>';
+    if(i<T.stops.length-1){var leg=legOf(i);h+=legCard(leg,i,C);}});
+  if(!T.stops.length)h='<div class="hint">Click the map to set the start, or search for it above.</div>';
+  $('list').innerHTML=h;summary(C);drawMap();}
+function legCard(leg,i,C){
+  if(!leg)return '<div class="card leg mute">waiting…</div>';
+  if(leg.status==='loading')return '<div class="card leg mute">Routing the road…</div>';
+  if(leg.status==='err')return '<div class="card leg"><span class="bad">Could not route: '+esc(leg.err)+'</span> <button data-k="'+leg.key+'" data-a="retry">retry</button></div>';
+  var S=leg._sim;if(!S)return '<div class="card leg mute">'+Math.round(leg.km)+' km. Waiting for the earlier legs.</div>';
+  var c=COL[S.drv].d,hz=leg._hz||[];
+  var h='<div class="card leg" style="border-left-color:'+c+'"><div class="hd"><b>'+Math.round(leg.km)+' km</b> · '+dur(leg.durH)+' · <b style="color:'+c+'">'+NAME[S.drv]+'</b> drives'+
+    (leg.chargers?' · <span class="mute">'+leg.chargers.filter(function(x){return x.dc===true;}).length+' fast chargers on the route</span>':
+     leg.chargersErr?' · <span class="warn">charger search failed ('+esc(leg.chargersErr)+')</span> <button data-k="'+leg.key+'" data-a="rech">retry chargers</button>':
+     ' · <span class="mute">searching chargers…</span>')+'</div>';
+  h+='<ul class="hz">'+(hz.length?hz.map(function(x){return '<li class="'+x.sev+'">'+x.text+'</li>';}).join(''):'<li class="okk">Nothing the engine flags on this leg.</li>')+
+    (leg.wx&&leg.wx.none?'<li class="info">'+esc(leg.wx.none)+'</li>':'')+'</ul>';
+  var a=leg.agent,f=null;try{f=facts(leg.key);}catch(e){}
+  var stale=a&&a.state==='done'&&f&&a.sig!==sig(f);
+  h+='<div class="agent" id="ag-'+cssId(leg.key)+'"><div class="ah"><span>Hazard agent'+(a&&a.model?' · '+a.model.replace('claude-',''):'')+
+    (stale?' · <span class="warn">the plan changed since this was written</span>':'')+'</span><button data-k="'+leg.key+'" data-a="brief">'+
+    (a&&a.state==='run'?'…':a&&a.text?'↻ brief again':'brief')+'</button></div>'+
+    (a?(a.state==='nokey'?'<span class="mute">Add an API key under "Hazard agent" below to get a written briefing.</span>':
+       a.state==='err'?'<span class="bad">'+esc(a.err)+'</span>':esc(a.text||'thinking…')):'<span class="mute">Not briefed yet.</span>')+'</div></div>';
+  return h;}
+function cssId(k){return k.replace(/[^0-9a-z]/gi,'_');}
+function paintAgent(k){var el=document.getElementById('ag-'+cssId(k));if(!el){return;}
+  var leg=CACHE[k],head=el.querySelector('.ah');el.textContent='';if(head)el.appendChild(head);el.appendChild(document.createTextNode(leg.agent.text));}
+function summary(C){
+  var last=T.stops[T.stops.length-1],km=0,lowD=null,lowB=null,ready=true;
+  for(var i=0;i<T.stops.length-1;i++){var l=legOf(i);if(!l||!l._sim){ready=false;continue;}km+=l.km;
+    l._sim.samples.forEach(function(s){if(!lowD||s.dm<lowD.v)lowD={v:s.dm,w:NAME[l._sim.drv],n:i+1};if(!lowB||s.soc<lowB.v)lowB={v:s.soc,n:i+1};});}
+  var arr=last&&last._arr;
+  $('sum').innerHTML='<span>Distance <b>'+Math.round(km).toLocaleString()+' km</b></span><span>Arrive <b>'+(arr?fmt(arr.t):'–')+'</b></span>'+
+    '<span>Lowest driver <b class="'+(lowD&&lowD.v<C.floor?'bad':'')+'">'+(lowD?pct(lowD.v)+'</b> '+lowD.w+', leg '+lowD.n:'–</b>')+'</span>'+
+    '<span>Lowest battery <b class="'+(lowB&&lowB.v<C.res?'bad':'')+'">'+(lowB?pct(lowB.v)+'</b> leg '+lowB.n:'–</b>')+'</span>'+
+    (ready?'':'<span class="mute" style="grid-column:1/-1">Some legs are still loading.</span>');}
+
+$('list').addEventListener('change',function(e){var t=e.target,i=+t.getAttribute('data-i'),f=t.getAttribute('data-f');if(!f)return;
+  var s=T.stops[i];if(f==='dur'||f==='chargeTo'){var v=parseFloat(t.value);s[f]=isNaN(v)?(f==='dur'?null:0):v;}
+  else{s[f]=t.value;if(f==='type'&&t.value==='charge'&&!s.chargeTo)s.chargeTo=cfg().chTo;}
+  recompute();render();save();});
+$('list').addEventListener('click',function(e){var t=e.target,a=t.getAttribute('data-a');if(!a)return;
+  if(a==='brief')brief(t.getAttribute('data-k'));
+  if(a==='retry'){var k=t.getAttribute('data-k');delete CACHE[k];ensureLegs();}
+  if(a==='rech'){var lg=CACHE[t.getAttribute('data-k')];if(lg._busy)return;lg.chargersErr=null;lg._busy=1;render();
+    corridor(lg).then(function(){lg._busy=0;recompute();render();save();if($('aAuto').checked&&!lg.chargersErr)brief(lg.key);});}
+  if(a==='del'){T.stops.pop();recompute();render();save();}
+  if(a==='rng'){var i=+t.getAttribute('data-i'),s=T.stops[i],st=s._dep||s._arr;if(!st)return;var nx=legOf(i),pv=legOf(i-1);
+    var v=nx&&nx.durH?nx.km/nx.durH:(pv&&pv.durH?pv.km/pv.durH:90);map.setView([s.lat,s.lon],Math.min(map.getZoom(),7));drawRange(s.lat,s.lon,st,s.name,v);}});
+$('bUndo').onclick=function(){if(T.stops.length){T.stops.pop();recompute();render();save();}};
+$('bClr').onclick=function(){if(RINGS)RINGS.clearLayers();};
+$('bNew').onclick=function(){if(!confirm('Remove every stop and start over?'))return;T.stops=[];recompute();render();save();};
+$('bExp').onclick=function(){var b=new Blob([JSON.stringify(snapshot(),null,1)],{type:'application/json'}),a=document.createElement('a');
+  a.href=URL.createObjectURL(b);a.download='sila-yolu-map.json';a.click();};
+$('bImp').onclick=function(){$('file').click();};
+$('file').onchange=function(){var f=this.files[0];if(!f)return;var rd=new FileReader();rd.onload=function(){try{restore(JSON.parse(rd.result));
+  recompute();render();ensureLegs();save();}catch(e){alert('Not a map export.');}};rd.readAsText(f);};
+
+/* search by name */
+$('qb').onclick=search;$('q').addEventListener('keydown',function(e){if(e.key==='Enter')search();});
+function search(){var q=$('q').value.trim();if(!q)return;$('qres').innerHTML='<span class="mute small">searching…</span>';
+  nominatim('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=en&q='+encodeURIComponent(q)).then(function(r){
+    if(!r.length){$('qres').innerHTML='<span class="mute small">Nothing found.</span>';return;}
+    $('qres').innerHTML=r.map(function(x,i){return '<div data-n="'+i+'">'+esc(x.display_name)+'</div>';}).join('');
+    $('qres').onclick=function(e){var n=e.target.getAttribute('data-n');if(n==null)return;var x=r[+n],lat=+x.lat,lon=+x.lon;
+      $('qres').innerHTML='';$('q').value='';map.setView([lat,lon],Math.max(map.getZoom(),9));
+      if(!T.stops.length)addStop(lat,lon,'start');else{map.fire('click',{latlng:L.latLng(lat,lon)});}};})
+  .catch(function(){$('qres').innerHTML='<span class="bad small">Search service didn\'t answer.</span>';});}
+
+/* settings */
+var SET=['nA','nB','nK','dep','kwh','cons','soc0','res','chTo','kw','kwHi','mass','pace','gS','bS','floor','abort','stint','kWake','kBed','kNap','kNapC','kSeat','aModel'];
+SET.concat(['aAuto']).forEach(function(id){$(id).addEventListener('change',function(){recompute();render();save();});});
+$('aKey').addEventListener('change',save);$('aRem').addEventListener('change',save);
+
+/* ---------------- persistence ---------------- */
+function snapshot(){var set={};SET.forEach(function(id){set[id]=$(id).value;});set.aAuto=$('aAuto').checked;
+  var legs={};Object.keys(CACHE).forEach(function(k){var l=CACHE[k];if(l.status!=='ok')return;
+    legs[k]={key:k,status:'ok',km:l.km,osrmH:l.osrmH,pts:l.pts.map(function(p){return [+p[0].toFixed(4),+p[1].toFixed(4)];}),chargers:l.chargers,borders:l.borders,
+      elev:l.elev,wx:l.wx,agent:l.agent&&l.agent.state==='done'?{state:'done',text:l.agent.text,sig:l.agent.sig,model:l.agent.model}:null};});
+  return {v:1,settings:set,stops:T.stops.map(function(s){return {id:s.id,lat:s.lat,lon:s.lon,name:s.name,cc:s.cc,type:s.type,dur:s.dur,chargeTo:s.chargeTo,drv:s.drv};}),legs:legs};}
+function restore(j){if(!j||!j.stops)throw new Error('bad');
+  Object.keys(j.settings||{}).forEach(function(id){if(!$(id))return;if(id==='aAuto')$(id).checked=!!j.settings[id];else $(id).value=j.settings[id];});
+  T.stops=j.stops;SEQ=1+T.stops.reduce(function(a,s){return Math.max(a,s.id||0);},0);CACHE={};
+  Object.keys(j.legs||{}).forEach(function(k){CACHE[k]=j.legs[k];});}
+function save(){try{var s=snapshot();localStorage.setItem(STORE,JSON.stringify(s));
+  if($('aRem').checked)localStorage.setItem(STORE+'.key',$('aKey').value);else localStorage.removeItem(STORE+'.key');}catch(e){}}
+function load(){try{var k=localStorage.getItem(STORE+'.key');if(k){$('aKey').value=k;$('aRem').checked=true;}
+  var j=JSON.parse(localStorage.getItem(STORE)||'null');if(j){restore(j);return true;}}catch(e){}return false;}
+
+/* ---------------- boot ---------------- */
+if(load()){recompute();render();ensureLegs();
+  var b=T.stops.map(function(s){return [s.lat,s.lon];});if(b.length>1)map.fitBounds(b,{padding:[30,30]});else if(b.length)map.setView(b[0],8);}
+else{var tm=new Date();tm.setDate(tm.getDate()+1);tm.setHours(9,0,0,0);
+  $('dep').value=new Date(tm.getTime()-tm.getTimezoneOffset()*6e4).toISOString().slice(0,16);render();}
+</script>
+</body>
+</html>
